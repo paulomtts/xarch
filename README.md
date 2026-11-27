@@ -314,6 +314,8 @@ writes a `call` form under Python is refused at that entry (`testing.tables.0.ca
 is a mock spec by a type argument (`testing.mocks.specs.0.type_argument`). A framework declares its tests
 with `testing.declared`, a list of forms: a `function` form, a function whose name matches a pattern, or a `call` form,
 a call whose arguments hold the test's `title` and its `body`; `testing.globals` names what it binds without an import.
+A call form's `title` and `body` may be counted from the end with a negative `position` (`-1`, the last argument), for a
+framework whose options sit between the title and the body; a table form's positions count from 0 only.
 A table `call` form's callees must each be listed under a `call` form of `testing.declared`, the call that declares
 the test it makes or wraps; one that is not is refused at its entry (`` testing.tables.0.call: `it.each` declares no
 test: list it under a `call` form of `testing.declared` ``).

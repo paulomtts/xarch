@@ -10,6 +10,12 @@ All notable changes to this project are written here. The format follows
 - The reader of a profile's language is handed the language's name and the names it binds without an import (from its
   data file's `standard.builtins`, or the interpreter), so that a language whose reader cannot ask its own runtime
   reads them too. Python's reader reads its own, and nothing it finds changes.
+- A test form's `title` and `body` take a negative `position`, counted from the end (`body: {position: -1}`).
+
+### Fixed
+
+- A relative import that takes a module whole (`names` none) is read from the importing file's folder, as one that takes
+  names is; no reader of Python writes one, so no Python finding changes.
 
 ## [0.4.0] - 2026-11-26
 
