@@ -156,31 +156,37 @@ A function is read from the declaration that holds its body, the last of its ove
 signature, or an abstract method, has none, and its body is empty, as a Protocol's `...` methods are). Its parameters
 are in order, each named as written (a destructuring by its text, a rest parameter without its `...`), with its
 annotation as written ("" for none) and a default when it is written `= x` or optional `?`; a `this:` pseudo-parameter
-is dropped, and a method that is not static (an interface's too) has `this` first, with no annotation, since the
-first of a method is its receiver. Its signature's positional parameters are all of them but the rest one, which is
-its star; it has no keyword-only one and no double, as TypeScript passes no argument by name. Its return annotation
-is as written, and the names it returns are the identifiers and type names that annotation holds. Its statements are
-those of its body, nested ones included (a block in braces being none, nor what a `for` head declares), an arrow's
-expression body counting as one; the inert ones are the empty statements and the directive prologue of the body and
-of each function nested in it (`"use strict";`). Its blocks are the statements that open one, by the keyword the data
-file's branching names them with (`for` for a for, for-in and for-of statement; `else` and `catch` belonging to their
-`if` and `try`), and its expressions each conditional expression, recorded as `?`; `&&`, `||` and `??` are no
-choice. It asserts when a call in its body, at any depth, is of what node:assert or node:assert/strict exports,
-imported however; a call of an assertion library is not read as one (asserts is partial). Its mentions are every
-identifier and type name of its body and each member read there; an object's keys are none. Its named are what the
-file's named holds of its decorators and of each of its declarations, overloads included. It is decorated when a
-decorator is written before it. Its sole call is the one call its whole body returns or makes, its directives aside,
-perhaps awaited, or the one an arrow's expression body is: its callee the chain of names it is (`this` among them),
-each argument the bare name it passes, `...` before a spread one, "" for any other, and the members a `return` reads
-on its result. A method forwards to that call's callee, dotted, when it has no decorator, is not static, and the call
-is on a chain of at least two members of `this` that passes each of its parameters straight on, a rest one as
-`...args`. Its shape is the reader's own fingerprint, prefixed `typescript:` so that no other reader's fingerprint
-equals it: a digest of its body's tree with comments, type annotations, type parameters, semicolons and commas left
-out, a string by what it holds (not its quotes), and every local name (a parameter, a name a declaration, a nested
-function, a catch clause, a for-in head or an assignment binds in the body) replaced by its number in order of
-appearance, after whether it is async and a generator and how many positional parameters and whether a rest one it
-has; so that formatting, comments, types and local names do not show, and what it calls, the members it reads, its
-literals and its operators do. A body of inert statements alone has no shape.
+is dropped, and a method that is not static (an interface's too) has `this` first, with no annotation, since the first
+of a method is its receiver. Its signature's positional parameters are all of them but the rest one, which is its
+star; it has no keyword-only one and no double, as TypeScript passes no argument by name. Its return annotation is as
+written, and the names it returns are the identifiers and type names that annotation holds, but the parameter a type
+predicate or an `asserts` names (`x is B`, `asserts x`). Its statements are those of its body, nested ones included (a
+block in braces being none, nor what a `for` head declares), an arrow's expression body counting as one; the inert
+ones are the empty statements and the directive prologue of the body and of each function nested in it
+(`"use strict";`). Its blocks are the statements that open one, by the keyword the data file's branching names them
+with (`for` for a for, for-in and for-of statement; `else` and `catch` belonging to their `if` and `try`), and its
+expressions each conditional expression, recorded as `?`; `&&`, `||` and `??` are no choice. It asserts when a call in
+its body, at any depth, is of what node:assert or node:assert/strict exports, imported however; a call of an assertion
+library is not read as one (asserts is partial), nor is one of an assert `const assert = require("node:assert")`
+binds, since such a `require` binds nothing. Its mentions are every identifier and type name of its body and each
+member read there; an object's keys are none. Its named are what the file's named holds of its decorators, of each of
+its declarations, overloads included, and of the annotation of the `const` it is the value of
+(`const C: FC<Props> = ...`). It is decorated when a decorator is written before it. Its sole call is the one call its
+whole body returns or makes, its directives aside, perhaps awaited, or the one an arrow's expression body is: its
+callee the chain of names it is (`this` among them), each argument the bare name it passes, `...` before a spread one,
+"" for any other, and the members a `return` reads on its result. A method forwards to that call's callee, dotted,
+when it has no decorator, is not static, and the call is on a chain of at least two members of `this` that passes each
+of its parameters straight on, a rest one as `...args`; a getter, which has no parameter, forwards to a call that
+passes none (`get v() { return this.a.b(); }`). Its shape is the reader's own fingerprint, prefixed `typescript:` so
+that no other reader's fingerprint equals it: a digest of the tree of its parameters' patterns and of its body, with
+comments, semicolons, commas and every type left out (type annotations, type parameters and type arguments, the type
+an `as` casts to or a `satisfies` checks against, the declaration of an interface or a type alias) and a parameter's
+default too, a string by what it holds (not its quotes), the keys a destructured parameter takes as written, and every
+local name (a parameter, a name a declaration, a nested function, a catch clause, a for-in head or an assignment binds
+in the body) replaced by its number in order of appearance, after whether it is async and a generator and how many
+positional parameters and whether a rest one it has; so that formatting, comments, types and local names do not show,
+and what it calls, the members it reads, its literals and its operators do. A body of inert statements alone has no
+shape.
 
 Every walk of the tree is iterative, by tree-sitter's cursor or by a stack that hands each node its parent (tree-sitter
 finds a node's parent only by walking down from the root), so that a deeply nested expression never exhausts Python's
@@ -1276,7 +1282,8 @@ class _Declaring:
             pattern, value = declarator.child_by_field_name("name"), declarator.child_by_field_name("value")
             if lexical and pattern.type == "identifier" and value is not None and value.type in _EXPRESSIONS:
                 name = self._text(pattern)
-                self.functions.append(self._function(self._line(declarator), name, [value],
+                typed = declarator.child_by_field_name("type")
+                self.functions.append(self._function(self._line(declarator), name, [value, *([typed] if typed else [])],
                                                      public=written or name in exported))
                 self.pieces.append(Piece(FUNCTION, name, self._line(outer), self._last(outer)))
                 self.candidates.append((name, 1))
@@ -1393,10 +1400,12 @@ class _Declaring:
 
     def _function(self, line: int, name: str, written: list[Any], owner: str = "", public: bool = True,
                   decorators: list[Any] | None = None) -> Function:
-        """A function from the declarations that write it, overloads first and the one with its body last, a method
-        when it has an owner, with the decorators written before it."""
+        """A function from the declarations that write it, overloads first and the one with its body next, then the
+        annotation of the const it is the value of, when it has one; a method when it has an owner, with the
+        decorators written before it."""
         decorators = decorators or []
-        last, source = written[-1], self.source
+        source = self.source
+        last = next(node for node in reversed(written) if node.type in _FUNCTIONS)
         receiver = bool(owner) and not _keyword(last, "static")
         parameters, star = _parameters(last, source, receiver)
         signature = Signature(tuple(parameter.name for parameter in (parameters[:-1] if star else parameters)), star=star)
@@ -1407,8 +1416,7 @@ class _Declaring:
         named = _named([node for declared in (*decorators, *written) for node in _nodes(declared)], source)
         return Function(line, name, (), read.mentions, read.blocks, read.asserts, owner, read.statements,
                         _shape(last, body, signature, read, source), bool(decorators), signature, sole_call,
-                        frozenset(_written(node, source) for node in (_nodes(returns) if returns is not None else ())
-                                  if node.type in ("identifier", "type_identifier")),
+                        _returned(returns, source),
                         read.inert, _forwards(bool(decorators), signature, sole_call) if owner else "", named,
                         read.expressions, public, tuple(parameters), _annotation(returns, source) or "")
 
@@ -1568,8 +1576,13 @@ _ASSERT = "node:assert"
 """The first step of what node:assert and node:assert/strict export, whose calls are a function's asserts."""
 _UNANNOTATED = frozenset({"comment", "type_annotation", "opting_type_annotation", "omitting_type_annotation",
                           "adding_type_annotation", "asserts_annotation", "type_predicate_annotation",
-                          "type_parameters"})
-"""The nodes a shape leaves out: comments, type annotations and the type parameters a function declares."""
+                          "type_parameters", "type_arguments", "interface_declaration", "type_alias_declaration"})
+"""The nodes a shape leaves out: comments, type annotations, type parameters and type arguments, and the declarations
+of a type alone."""
+_CAST = frozenset({"as_expression", "satisfies_expression"})
+"""The expressions a shape reads by their value alone, the type they cast to or check against left out."""
+_DEFAULTED = frozenset({"assignment_pattern", "object_assignment_pattern"})
+"""The patterns of a parameter that give a default, which a shape reads by what they bind alone."""
 _PUNCTUATION = frozenset({";", ","})
 """The tokens a shape leaves out, which an automatic semicolon or a trailing comma makes optional."""
 _SHAPE = "typescript:"
@@ -1648,14 +1661,10 @@ def _parameters(node: Any, source: _Text, receiver: bool) -> tuple[list[Paramete
     dropped, the name as written (a destructuring by its text, a rest parameter without its `...`), its annotation as
     written and whether it is optional or has a default; and the name of its rest parameter ("" for none)."""
     found = [Parameter("this")] if receiver else []
-    single = node.child_by_field_name("parameter")
-    if single is not None:
-        return [*found, Parameter(_written(single, source))], ""
-    written = node.child_by_field_name("parameters")
     star = ""
-    for parameter in written.named_children if written is not None else ():
-        pattern = parameter.child_by_field_name("pattern") if parameter.type in _PARAMETERS else None
-        if pattern is None or pattern.type == "this":
+    for parameter, pattern in _declared_parameters(node):
+        if parameter is None:
+            found.append(Parameter(_written(pattern, source)))
             continue
         annotation = _annotation(parameter.child_by_field_name("type"), source) or ""
         if pattern.type == "rest_pattern":
@@ -1684,9 +1693,8 @@ def _sole_call(body: Any | None, source: _Text) -> SoleCall | None:
     while returned and value is not None and value.type == "member_expression":
         then.insert(0, _written(value.child_by_field_name("property"), source))
         value = value.child_by_field_name("object")
-    for wrapper in ("parenthesized_expression", "await_expression", "parenthesized_expression"):
-        if value is not None and value.type == wrapper:
-            value = value.named_children[0]
+    while value is not None and value.type in ("parenthesized_expression", "await_expression"):
+        value = next((child for child in value.named_children if child.type != "comment"), None)
     if value is None or value.type != "call_expression":
         return None
     names: list[str] = []
@@ -1738,7 +1746,7 @@ def _shape(node: Any, body: Any | None, signature: Signature, read: _Bodied, sou
         numbered.setdefault(_written(name, source), f"_{len(numbered)}")
     tokens: list[str] = [str(_keyword(node, "async")), str(_keyword(node, "*")), str(len(signature.positional)),
                          str(bool(signature.star))]
-    stack = [body]
+    stack = [body, *reversed(_patterns(node))]
     while stack:
         inner = stack.pop()
         if inner.type == "string" or not inner.child_count:
@@ -1750,21 +1758,48 @@ def _shape(node: Any, body: Any | None, signature: Signature, read: _Bodied, sou
             else:
                 tokens.append(inner.type)
             continue
-        kept = [child for child in inner.children if child.type not in _UNANNOTATED
-                and (child.is_named or child.type not in _PUNCTUATION)]
+        if inner.type in _CAST or inner.type in _DEFAULTED:
+            kept = [inner.named_children[0] if inner.type in _CAST else inner.child_by_field_name("left")]
+        else:
+            kept = [child for child in inner.children if child.type not in _UNANNOTATED
+                    and (child.is_named or child.type not in _PUNCTUATION)]
         tokens.append(f"{inner.type}/{len(kept)}")
         stack.extend(reversed(kept))
     return _SHAPE + hashlib.sha1(json.dumps(tokens).encode()).hexdigest()
 
 
-def _patterns(node: Any) -> list[Any]:
-    """The patterns a function's own parameters bind, in order."""
+def _declared_parameters(node: Any) -> list[tuple[Any | None, Any]]:
+    """Each parameter a function declares, in order, with the pattern it binds: an arrow's lone parameter written
+    with no parentheses as (None, the name), and no `this:` pseudo-parameter."""
     single = node.child_by_field_name("parameter")
     if single is not None:
-        return [single]
+        return [(None, single)]
     written = node.child_by_field_name("parameters")
-    return [parameter.child_by_field_name("pattern") for parameter in (written.named_children if written else ())
-            if parameter.type in _PARAMETERS and parameter.child_by_field_name("pattern") is not None]
+    found: list[tuple[Any | None, Any]] = []
+    for parameter in written.named_children if written is not None else ():
+        pattern = parameter.child_by_field_name("pattern") if parameter.type in _PARAMETERS else None
+        if pattern is not None and pattern.type != "this":
+            found.append((parameter, pattern))
+    return found
+
+
+def _patterns(node: Any) -> list[Any]:
+    """The patterns a function's own parameters bind, in order."""
+    return [pattern for _, pattern in _declared_parameters(node)]
+
+
+def _returned(returns: Any | None, source: _Text) -> frozenset[str]:
+    """The identifiers and type names a return annotation holds, but the parameter a type predicate or an `asserts`
+    names (`x is B`, `asserts x`)."""
+    nodes = list(_nodes(returns)) if returns is not None else []
+    named: set[int] = set()
+    for node in nodes:
+        if node.type == "type_predicate" and node.child_by_field_name("name") is not None:
+            named.add(node.child_by_field_name("name").id)
+        elif node.type == "asserts":
+            named.update(child.id for child in node.named_children if child.type == "identifier")
+    return frozenset(_written(node, source) for node in nodes
+                     if node.type in ("identifier", "type_identifier") and node.id not in named)
 
 
 def _binding(node: Any) -> list[Any]:

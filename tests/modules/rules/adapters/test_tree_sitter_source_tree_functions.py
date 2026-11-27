@@ -35,6 +35,21 @@ def test_a_method_that_does_more_than_pass_its_parameters_on_forwards_nothing(tm
     assert m.forwards == ""
 
 
+def test_a_getter_with_no_parameters_forwards(tmp_path):
+    (v,) = read_ts(tmp_path, {"src/a.ts": "class A {\n  get v() { return this.a.b(); }\n}\n"}, "a.ts").functions
+    assert v.forwards == "this.a.b"
+
+
+@pytest.mark.parametrize("text, returns_named", [
+    pytest.param("function f(x): x is B { return true; }", frozenset({"B"}), id="a type predicate"),
+    pytest.param("function f(x): asserts x is B {}", frozenset({"B"}), id="an asserts predicate"),
+    pytest.param("function f(x): asserts x {}", frozenset(), id="asserts alone"),
+])
+def test_the_names_a_return_annotation_mentions_leave_out_the_parameter_a_predicate_names(tmp_path, text, returns_named):
+    (f,) = read_ts(tmp_path, {"src/a.ts": text}, "a.ts").functions
+    assert f.returns_named == returns_named
+
+
 def test_a_this_pseudo_parameter_is_dropped(tmp_path):
     (f,) = read_ts(tmp_path, {"src/a.ts": "function f(this: Window, a: number) {}"}, "a.ts").functions
     assert (f.signature.positional, f.parameters) == (("a",), (Parameter("a", "number"),))
@@ -64,6 +79,27 @@ def test_formatting_does_not_show_in_a_shape_but_what_a_body_calls_does(tmp_path
     assert len({a.shape, c.shape, d.shape, e.shape, f.shape}) == 5
 
 
+@pytest.mark.parametrize("first, second, same", [
+    pytest.param("function a({ name }) { return g(name); }", "function b({ email }) { return g(email); }", False,
+                 id="the keys a destructured parameter takes show"),
+    pytest.param("function a({ name: n }) { return g(n); }", "function b({ name: m }) { return g(m); }", True,
+                 id="the name a key is bound to does not"),
+    pytest.param("function a({ name = 1 }: P) { return g(name); }", "function b({ name = 2 }: Q) { return g(name); }",
+                 True, id="a parameter's defaults and annotation do not"),
+    pytest.param("function a(x) { return x as number; }", "function b(y) { return y as string; }", True,
+                 id="the type an as casts to does not"),
+    pytest.param("function a(x) { return x satisfies A; }", "function b(y) { return y satisfies B; }", True,
+                 id="the type satisfies checks against does not"),
+    pytest.param("function a(x) { return g<A>(x); }", "function b(y) { return g<B>(y); }", True,
+                 id="type arguments do not"),
+    pytest.param("function a(x) { type T = A; return g(x); }", "function b(y) { interface I {} return g(y); }", True,
+                 id="a declaration of a type alone does not"),
+])
+def test_what_a_shape_reads_of_parameters_and_types(tmp_path, first, second, same):
+    a, b = read_ts(tmp_path, {"src/a.ts": f"{first}\n{second}\n"}, "a.ts").functions
+    assert (a.shape == b.shape) is same
+
+
 def test_a_shape_is_the_reader_s_own_and_a_body_of_inert_statements_has_none(tmp_path):
     text = 'function f(x) { return x; }\nfunction g() { "use strict"; ; }\n'
     f, g = read_ts(tmp_path, {"src/a.ts": text}, "a.ts").functions
@@ -84,6 +120,9 @@ def test_a_deep_expression_has_a_shape_without_recursion(tmp_path):
     pytest.param("function f(a) { return g(a, 1).b.c; }", 1, 0, SoleCall(("g",), ("a", ""), then=("b", "c")),
                  id="a chain read on the call's result"),
     pytest.param("function f() { g(); h(); }", 2, 0, None, id="two calls"),
+    pytest.param("function f(x) { return (((g(x)))); }", 1, 0, SoleCall(("g",), ("x",)), id="a call in parentheses"),
+    pytest.param("async function f(x) { return (await (g(x))); }", 1, 0, SoleCall(("g",), ("x",)),
+                 id="an awaited call in parentheses"),
     pytest.param("function f() { for (let i = 0; ; i++) {} }", 1, 0, None, id="a for head holds no statement"),
 ])
 def test_statements_and_a_sole_call(tmp_path, text, statements, inert, sole_call):
@@ -131,3 +170,8 @@ def test_mentions_named_and_decorated(tmp_path):
 def test_a_body_mentions_the_members_it_reads_but_not_an_object_s_keys(tmp_path):
     (f,) = read_ts(tmp_path, {"src/a.ts": "function f(o) { return { k: o.v, s }; }"}, "a.ts").functions
     assert f.mentions == frozenset({"o", "v", "s"})
+
+
+def test_a_const_s_annotation_is_named_by_the_function(tmp_path):
+    (f,) = read_ts(tmp_path, {"src/a.ts": "const f: FC<Props> = (p) => g(p);"}, "a.ts").functions
+    assert {"FC", "Props", "g", "p"} <= f.named and "f" not in f.named
