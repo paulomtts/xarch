@@ -112,6 +112,43 @@ A file names (named) every name its text mentions: each identifier, type name an
 export list's included, but the name a declaration declares (a function, class, method, interface, type alias, enum,
 namespace or method signature) and the names its parameters bind; a variable's and a property's name are mentioned.
 
+The top level declares, in the order of the text (a `declare` declaring nothing, as it binds nothing): a class for
+each `class` and `abstract class` (`export default class {}` named `default`), `interface`, and type alias whose value
+is an object type, or one wrapped in the type a mark of an immutable record names (`Readonly<{...}>`), at the line of
+its keyword. Its bases are a class's `extends` value, then its `implements` types, and an interface's `extends` types,
+each without its type arguments, as its import reaches it, else as written, a base that is no name being None and
+named "". Its methods are the methods, accessors and method signatures of its body (`constructor` too), overloads as
+one at the first one's line with the last one's return annotation, and for an interface or object type its properties
+whose type is a function type, each with its return annotation as written. Its attributes are its properties, the
+parameters of its constructor that are properties of the class (written with `private`, `protected`, `public`,
+`readonly` or `override`), then the names its methods assign on `this`, in arrows nested in them too; its fields are
+those of its properties and parameter properties that carry an annotation, in order, no static one (an attribute only,
+as a property with no annotation is), each with its annotation as written. It is an exception when a base is the bare
+name of a builtin error (Error, TypeError, RangeError, SyntaxError, ReferenceError, EvalError, URIError,
+AggregateError) that the file does not bind, or of a class before it that is one. It names (named) what the file's
+named holds of its text, but its own name. It is immutable by the marks handed: a fields mark when it has a field and
+every property and parameter property not static is written with the mark's keyword (`readonly`), a type mark when
+the type its object type is wrapped in reaches the mark's, a base mark when one of its bases is the mark's, and a
+decorator mark with no keyword when one of its decorators reaches the mark's (TypeScript passes no keyword). It is an
+interface by a keyword mark when its declaration carries the keyword and it declares a method or a call signature,
+and by a base mark when one of its bases is the mark's. An interface of fields only is no interface: TypeScript writes
+ports and plain data shapes with the same keyword, and counting a shape as a port would have the checks of ports
+(dead-code, fakes, stand-ins) report shapes as ports with no fake. An interface or object type is a record when it
+declares no method and no call or construct signature, a class when it has no method but its constructor. A type
+alias whose value joins bare type names (`A | B`) is a union; one joining anything else (literals, a member of a
+namespace, a generic) is none, and no type alias is a constant. A constant is each name a top-level `const`, `let` or
+`var` binds (each name of a destructuring), at the statement's line, each enum, and an `export default` of an
+expression, named `default`, each with what the file's named holds of its statement. A function of the top level is
+each function declaration, overloads as one at the first one's line, an `export default` function (`default` when it
+has no name), and a `const f` whose value is an arrow or a function expression; the methods of a class are functions
+it owns. The names the top level binds to a function and nothing else (module_functions) are those a function
+declaration or such a `const` binds that the file binds no other way and assigns nowhere. A declaration of the top
+level is public when an export writes it, or `export { x }`, `export default x` or `export = x` names it; a member of
+a class is public unless it is written `private` or `protected`, or named with `#`; no name is private by a prefix.
+The pieces of a file are its functions and classes of the top level, each from its first line (its export and its
+decorators included) to its last, and the methods of its classes, each from its first decorator to the end of its
+last overload, in the order of their first line.
+
 Every walk of the tree is iterative, by tree-sitter's cursor or by a stack that hands each node its parent (tree-sitter
 finds a node's parent only by walking down from the root), so that a deeply nested expression never exhausts Python's
 stack, nor takes time that grows with the square of its depth.
@@ -138,7 +175,21 @@ from xarch.kernel.placement import Marks
 from xarch.kernel.source import Import, Unparsable
 from xarch.modules.rules.adapters.read_cache import Looked, ReadCache
 from xarch.modules.rules.domain.errors import ReaderUnavailable
-from xarch.modules.rules.domain.parsed import Call, Callback, Comment, MethodCall, ParameterCall, SourceFile, Use
+from xarch.modules.rules.domain.parsed import (
+    Call,
+    Callback,
+    Class,
+    Comment,
+    Constant,
+    Function,
+    Method,
+    MethodCall,
+    ParameterCall,
+    SourceFile,
+    Union,
+    Use,
+)
+from xarch.modules.rules.domain.published import CLASS, FUNCTION, METHOD, Piece
 from xarch.platform.filesystem import FileSystem
 from xarch.profile_values.language import InterfaceMark, RecordMark
 from xarch.profile_values.testing import TableForm, TestForm
@@ -243,7 +294,7 @@ class TreeSitterSourceTree:
         def parse(name: str, path: tuple[str, ...], text: str) -> tuple[SourceFile, Looked]:
             places = _Places((root.name, *path[:-1]), root.parent, self._fs, {})
             read = _parsed(name, path, text, parsers[1] if path[-1].endswith(TSX) else parsers[0], standard, places,
-                           predefined)
+                           predefined, immutable, interface)
             return read, tuple((places.seen or {}).items())
 
         return self._reads.read(self.LANGUAGE, root, paths, handed, self.version(), parse,
@@ -261,7 +312,8 @@ class TreeSitterSourceTree:
     def parsed(self, text: str, standard: frozenset[str], *, private: str, special: str,
                immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = (), language: str = "",
                predefined: frozenset[str] = frozenset()) -> SourceFile:
-        return _parsed("", (), text, self._loaded()[0], standard, predefined=predefined)
+        return _parsed("", (), text, self._loaded()[0], standard, predefined=predefined, immutable=immutable,
+                       interface=interface)
 
     @staticmethod
     def grammars() -> tuple[Any, Any]:
@@ -336,7 +388,8 @@ class _Places:
 
 
 def _parsed(name: str, path: tuple[str, ...], text: str, parser: Any, standard: frozenset[str],
-            places: _Places | None = None, predefined: frozenset[str] = frozenset()) -> SourceFile:
+            places: _Places | None = None, predefined: frozenset[str] = frozenset(),
+            immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = ()) -> SourceFile:
     source = _Text(text.removeprefix("\ufeff"))
     tree = parser.parse(source.data)
     error = _error(tree.root_node, source) if tree.root_node.has_error else None
@@ -346,13 +399,15 @@ def _parsed(name: str, path: tuple[str, ...], text: str, parser: Any, standard: 
     reading = _Reading(source, standard, places)
     reading.walk(tree.root_node)
     read = reading.read(predefined)
+    declared = _Declaring(source, reading.module, predefined, immutable, interface).read(tree.root_node)
     mentioned = _mentioned(nodes, source)
-    return SourceFile(name, path, read.imports, _comments(tree.root_node, source), calls=read.calls, uses=read.uses,
-                      parameter_calls=read.parameter_calls,
-                      named=_named(nodes, source),
-                      callbacks=read.callbacks, method_calls=read.method_calls,
+    return SourceFile(name, path, read.imports, _comments(tree.root_node, source), declared.functions,
+                      declared.unions, calls=read.calls, classes=declared.classes, uses=read.uses,
+                      parameter_calls=read.parameter_calls, module_functions=declared.module_functions,
+                      named=_named(nodes, source), callbacks=read.callbacks, method_calls=read.method_calls,
+                      constants=declared.constants,
                       unmentioned=frozenset(key for key, bound in reading.taken if bound not in mentioned),
-                      lines=source.lines())
+                      pieces=declared.pieces, lines=source.lines())
 
 
 def _nodes(root: Any) -> Iterable[Any]:
@@ -413,7 +468,12 @@ def _span(node: Any, source: _Text) -> tuple[int, int]:
 
 def _marked(node: Any) -> bool:
     """Whether a statement or a specifier is marked `type`, by the keyword and not by a name that is spelled so."""
-    return any(not child.is_named and child.type == "type" for child in node.children)
+    return _keyword(node, "type")
+
+
+def _keyword(node: Any, word: str) -> bool:
+    """Whether a node is written with the keyword among its own tokens, and not by a name that is spelled so."""
+    return any(not child.is_named and child.type == word for child in node.children)
 
 
 def _calls_import(node: Any, source: _Text) -> bool:
@@ -1067,3 +1127,350 @@ def _callable(annotation: Any | None, source: _Text) -> bool:
         if node.type in ("type_annotation", "union_type", "parenthesized_type"):
             stack.extend(node.named_children)
     return False
+
+
+_ERRORS = frozenset({"Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError",
+                     "AggregateError"})
+"""The builtin errors, by the bare name that reads them: a class deriving from one is an exception."""
+_HIDDEN = frozenset({"private", "protected"})
+"""The keywords that keep a member of a class from other files."""
+_SIGNATURES = frozenset({"function_signature", "method_signature", "abstract_method_signature"})
+"""The declarations of a function with no body, each an overload of the one of its name that follows it."""
+_METHODS = frozenset({"method_definition", "method_signature", "abstract_method_signature"})
+"""The members of a body that declare a method."""
+_TOP_FUNCTIONS = _DECLARED | {"function_signature", "function_expression", "generator_function"}
+"""The functions a statement of the top level declares (a function expression only as `export default`)."""
+_CLASSES_WRITTEN = frozenset({"class_declaration", "abstract_class_declaration", "class", "interface_declaration"})
+"""The declarations of the top level that are read as classes, beside a type alias of an object type."""
+_PROPERTIES = frozenset({"public_field_definition", "property_signature"})
+"""The members of a body that declare a property."""
+_CALLED = frozenset({"call_signature", "construct_signature"})
+"""The members of an interface or an object type that make what it describes callable."""
+_PARAMETERS = frozenset({"required_parameter", "optional_parameter"})
+"""The parameters of a signature, each perhaps a property of the class its constructor builds."""
+
+
+@dataclass(frozen=True)
+class _Declared:
+    """What the top level of a file declares: its classes, unions, constants, the names it binds to a function and
+    nothing else, its functions, and its pieces."""
+    classes: tuple[Class, ...]
+    unions: tuple[Union, ...]
+    constants: tuple[Constant, ...]
+    module_functions: tuple[str, ...]
+    functions: tuple[Function, ...]
+    pieces: tuple[Piece, ...]
+
+
+class _Declaring:
+    """The declarations of a file's top level, each name a base or a mark is written with looked up in the scope of
+    the file once the walk has bound every name it binds."""
+
+    def __init__(self, source: _Text, module: _Scope, predefined: frozenset[str], immutable: tuple[RecordMark, ...],
+                 interface: tuple[InterfaceMark, ...]):
+        self.source, self.module, self.predefined = source, module, predefined
+        self.immutable, self.interface = immutable, interface
+        self.errors = frozenset(name for name in _ERRORS if name not in module.spaces[_VALUE]
+                                and name not in module.spaces[_TYPE])
+        self.exceptions: set[str] = set()
+        self.classes: list[Class] = []
+        self.unions: list[Union] = []
+        self.constants: list[Constant] = []
+        self.functions: list[Function] = []
+        self.pieces: list[Piece] = []
+        self.candidates: list[tuple[str, int]] = []
+
+    def _text(self, node: Any) -> str:
+        return _written(node, self.source)
+
+    def _line(self, node: Any) -> int:
+        return self.source.place(node.start_byte)[0]
+
+    def _last(self, node: Any) -> int:
+        return self.source.place(node.end_byte)[0]
+
+    def read(self, root: Any) -> _Declared:
+        """Every declaration of the top level, in the order of the text."""
+        exported = _exported(root, self.source)
+        for group in _overloads(list(_top(root)), self.source):
+            outer, node = group[0]
+            name = _declared_name(node, self.source)
+            public = outer.type == "export_statement" or name in exported
+            kind = node.type
+            if kind in _TOP_FUNCTIONS:
+                self.functions.append(Function(self._line(node), name, public=public))
+                self.pieces.append(Piece(FUNCTION, name, self._line(outer), self._last(group[-1][0])))
+                if node.child_by_field_name("name") is not None:
+                    self.candidates.append((name, len(group)))
+            elif kind in _CLASSES_WRITTEN:
+                self._class(outer, node, name, public, node.child_by_field_name("body"))
+            elif kind == "type_alias_declaration":
+                self._alias(outer, node, name, public)
+            elif kind == "enum_declaration":
+                self.constants.append(Constant(self._line(node), name, _named(list(_nodes(node)), self.source), public))
+            elif kind in ("lexical_declaration", "variable_declaration"):
+                self._variables(outer, node, exported)
+            elif outer.type == "export_statement" and _child_is(outer, "value", node):
+                self.constants.append(Constant(self._line(outer), "default", _named(list(_nodes(node)), self.source),
+                                               True))
+        functions = tuple(dict.fromkeys(name for name, binds in self.candidates if self.module.counts.get(name) == binds))
+        return _Declared(tuple(self.classes), tuple(self.unions), tuple(self.constants), functions,
+                         tuple(self.functions), tuple(sorted(self.pieces, key=lambda p: (p.first, p.kind != CLASS))))
+
+    def _variables(self, outer: Any, node: Any, exported: frozenset[str]) -> None:
+        """The constants a `const`, `let` or `var` statement binds, each name of a destructuring, and the functions a
+        `const f = <arrow or function expression>` binds."""
+        named = _named(list(_nodes(node)), self.source)
+        written = outer.type == "export_statement"
+        lexical = node.children[0].type == "const"
+        for declarator in node.named_children:
+            if declarator.type != "variable_declarator":
+                continue
+            pattern, value = declarator.child_by_field_name("name"), declarator.child_by_field_name("value")
+            if lexical and pattern.type == "identifier" and value is not None and value.type in _EXPRESSIONS:
+                name = self._text(pattern)
+                self.functions.append(Function(self._line(declarator), name, public=written or name in exported))
+                self.pieces.append(Piece(FUNCTION, name, self._line(outer), self._last(outer)))
+                self.candidates.append((name, 1))
+                continue
+            self.constants += [Constant(self._line(node), self._text(bound), named,
+                                        written or self._text(bound) in exported) for bound in _names(pattern)]
+
+    def _alias(self, outer: Any, node: Any, name: str, public: bool) -> None:
+        """A type alias: a union of bare type names, or a class when its value is an object type, or one wrapped in
+        the type a mark of an immutable record names."""
+        value = node.child_by_field_name("value")
+        if value.type == "union_type":
+            members = _union(value, self.source)
+            if members is not None:
+                self.unions.append(Union(self._line(node), name, members))
+        elif value.type == "object_type":
+            self._class(outer, node, name, public, value)
+        elif value.type == "generic_type":
+            arguments = value.child_by_field_name("type_arguments")
+            inner = [child for child in arguments.named_children if child.type != "comment"] if arguments else []
+            wrapped = self._reached(value.child_by_field_name("name"), _TYPE)
+            if len(inner) == 1 and inner[0].type == "object_type" and any(
+                    mark.type and mark.type == wrapped for mark in self.immutable):
+                self._class(outer, node, name, public, inner[0], wrapped)
+
+    def _reached(self, node: Any | None, space: int) -> tuple[str, ...] | None:
+        """What a name, or a chain of members on one, reaches from the top level, the language's own names included."""
+        if node is None:
+            return None
+        if node.type == "call_expression":
+            node = node.child_by_field_name("function")
+        base, attrs = _chain(node, self.source)
+        if base.type not in ("identifier", "type_identifier"):
+            return None
+        return _reach((self.module,), self._text(base), attrs, space, self.predefined)[0]
+
+    def _base(self, node: Any, space: int) -> tuple[tuple[str, ...] | None, str, bool]:
+        """A base as its import reaches it, else as written (None: no name); its last step ("" for none); and
+        whether it is a builtin error, or a class of the file before it that is an exception, by its bare name."""
+        if node.type == "generic_type":
+            node = node.child_by_field_name("name")
+        base, attrs = _chain(node, self.source)
+        if base.type not in ("identifier", "type_identifier"):
+            return None, "", False
+        name = self._text(base)
+        reached = _reach((self.module,), name, attrs, space, frozenset())[0]
+        error = not attrs and (name in self.errors or name in self.exceptions)
+        return reached or (name, *attrs), attrs[-1] if attrs else name, error
+
+    def _class(self, outer: Any, node: Any, name: str, public: bool, body: Any | None,
+               wrapped: tuple[str, ...] | None = None) -> None:
+        """A class, an interface or an object type, with its methods and its pieces."""
+        members = [child for child in body.named_children if child.type != "comment"] if body is not None else []
+        read = [self._base(base, space) for base, space in _bases(node)]
+        bases = tuple(ref for ref, _, _ in read)
+        exception = any(error for _, _, error in read)
+        if exception:
+            self.exceptions.add(name)
+        methods = self._methods(members, name)
+        fields, types, attributes, held = self._properties(members)
+        line = self._line(next(child for child in node.children if child.type != "decorator"))
+        shape = node.type == "interface_declaration" or body is not None and body.type == "object_type"
+        called = any(member.type in _CALLED for member in members)
+        record = (not methods and not called) if shape else all(method.name == "constructor" for method in methods)
+        decorators = [child for child in (*outer.children, *node.children) if child.type == "decorator"]
+        port = bool(methods) or any(member.type == "call_signature" for member in members)
+        interface = any((mark.keyword and _keyword(node, mark.keyword) and port) or (mark.base and mark.base in bases)
+                        for mark in self.interface)
+        immutable = any(
+            (mark.fields and bool(fields) and all(_keyword(declared, mark.fields) for declared in held))
+            or (mark.type and mark.type == wrapped) or (mark.base and mark.base in bases)
+            or (mark.decorator and not mark.keywords and any(
+                self._reached(decorator.named_children[0], _VALUE) == mark.decorator for decorator in decorators))
+            for mark in self.immutable)
+        self.classes.append(Class(line, name, bases, methods, attributes, _named(list(_nodes(outer)), self.source) - {name},
+                                  exception, fields, types, immutable, interface, public, record,
+                                  tuple(written for _, written, _ in read)))
+        self.pieces.append(Piece(CLASS, name, self._line(outer), self._last(outer)))
+
+    def _methods(self, members: list[Any], owner: str) -> tuple[Method, ...]:
+        """The methods of a body, overloads as one at the first one's line with the last one's return annotation, and
+        the properties of an interface or object type whose type is a function type; each method a function of the
+        class, and a piece from its first decorator."""
+        found: list[Method] = []
+        starts: dict[int, Any] = {}
+        decorator = None
+        for member in members:
+            if member.type == "decorator":
+                decorator = decorator or member
+                continue
+            starts[member.id], decorator = decorator or member, None
+        for group in _overloads([(member, member) for member in members if member.type != "decorator"], self.source):
+            first, last = group[0][1], group[-1][1]
+            if first.type in _METHODS:
+                name = self._text(first.child_by_field_name("name"))
+                found.append(Method(self._line(first), name, _annotation(last.child_by_field_name("return_type"),
+                                                                         self.source)))
+                hidden = first.child_by_field_name("name").type == "private_property_identifier" or any(
+                    child.type == "accessibility_modifier" and self._text(child) in _HIDDEN for child in first.children)
+                self.functions.append(Function(self._line(first), name, owner=owner, public=not hidden))
+                self.pieces.append(Piece(METHOD, name, self._line(starts[first.id]), self._last(last), owner))
+            elif first.type == "property_signature":
+                typed = first.child_by_field_name("type")
+                kind = next((child for child in typed.named_children if child.type != "comment"), None) if typed else None
+                if kind is not None and kind.type == "function_type":
+                    found.append(Method(self._line(first), self._text(first.child_by_field_name("name")),
+                                        _annotation(kind.child_by_field_name("return_type"), self.source)))
+        return tuple(found)
+
+    def _properties(self, members: list[Any]) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], list[Any]]:
+        """The fields of a body and their annotations, in order (no static one, and none with no annotation); its
+        attributes, its properties and those its methods assign on `this`; and every property not static, which an
+        immutable record marks."""
+        fields: list[str] = []
+        types: list[str] = []
+        attributes: list[str] = []
+        held: list[Any] = []
+        assigned: list[str] = []
+        for member in members:
+            declared: list[tuple[Any, Any]] = []
+            if member.type in _PROPERTIES:
+                declared = [(member, member.child_by_field_name("name"))]
+            elif member.type == "method_definition":
+                if self._text(member.child_by_field_name("name")) == "constructor":
+                    parameters = member.child_by_field_name("parameters")
+                    declared = [(parameter, parameter.child_by_field_name("pattern"))
+                                for parameter in (parameters.named_children if parameters else [])
+                                if parameter.type in _PARAMETERS and _property(parameter)]
+                assigned += _this_assigned(member, self.source)
+            for node, name in declared:
+                attributes.append(self._text(name))
+                if _keyword(node, "static"):
+                    continue
+                held.append(node)
+                annotation = node.child_by_field_name("type")
+                if annotation is not None:
+                    fields.append(self._text(name))
+                    types.append(_annotation(annotation, self.source) or "")
+        return tuple(fields), tuple(types), tuple(dict.fromkeys(attributes + assigned)), held
+
+
+def _top(root: Any) -> Iterable[tuple[Any, Any]]:
+    """Each statement of the top level with what it declares: the declaration or value an export writes, else the
+    statement itself; an export of names, or from another module, declares none."""
+    for statement in root.named_children:
+        node = statement
+        if statement.type == "export_statement":
+            node = statement.child_by_field_name("declaration") or statement.child_by_field_name("value")
+        if node is not None:
+            yield statement, node
+
+
+def _exported(root: Any, source: _Text) -> frozenset[str]:
+    """The names an export of the top level makes public by name: `export { x }`, `export default x` and
+    `export = x`."""
+    names: set[str] = set()
+    for statement in root.named_children:
+        if statement.type != "export_statement" or statement.child_by_field_name("source") is not None:
+            continue
+        for child in statement.named_children:
+            if child.type == "identifier":
+                names.add(_written(child, source))
+            elif child.type == "export_clause":
+                names.update(_written(specifier.child_by_field_name("name"), source)
+                             for specifier in child.named_children if specifier.type == "export_specifier")
+    return frozenset(names)
+
+
+def _declared_name(node: Any, source: _Text) -> str:
+    """The name a declaration declares, `default` for one written with none (`export default class {}`)."""
+    name = node.child_by_field_name("name")
+    return _written(name, source) if name is not None else "default"
+
+
+def _overloads(items: list[tuple[Any, Any]], source: _Text) -> list[list[tuple[Any, Any]]]:
+    """The items in order, each run of signatures of one name, and the one of that name that ends it, as one."""
+    groups: list[list[tuple[Any, Any]]] = []
+    for item in items:
+        last = groups[-1][-1][1] if groups else None
+        if (last is not None and last.type in _SIGNATURES and item[1].type in _SIGNATURES | _DECLARED | _METHODS
+                and _declared_name(last, source) == _declared_name(item[1], source)):
+            groups[-1].append(item)
+        else:
+            groups.append([item])
+    return groups
+
+
+def _bases(node: Any) -> list[tuple[Any, int]]:
+    """Each base a declaration names, with the space it is read in: a class's `extends` value, then its `implements`
+    types, and an interface's `extends` types."""
+    found: list[tuple[Any, int]] = []
+    for child in node.named_children:
+        for clause in child.named_children if child.type == "class_heritage" else [child]:
+            if clause.type == "extends_clause":
+                found += [(value, _VALUE) for value in clause.children_by_field_name("value")]
+            elif clause.type in ("implements_clause", "extends_type_clause"):
+                found += [(base, _TYPE) for base in clause.named_children if base.type != "comment"]
+    return found
+
+
+def _union(node: Any, source: _Text) -> tuple[str, ...] | None:
+    """The bare type names a union joins, in order; None when one of its members is anything else."""
+    members: list[str] = []
+    stack = [node]
+    while stack:
+        member = stack.pop()
+        if member.type == "union_type":
+            stack.extend(reversed([child for child in member.named_children if child.type != "comment"]))
+        elif member.type == "type_identifier":
+            members.append(_written(member, source))
+        else:
+            return None
+    return tuple(members)
+
+
+def _annotation(node: Any | None, source: _Text) -> str | None:
+    """A type as written, without the colon that annotates with it; None for none."""
+    if node is None:
+        return None
+    written = _written(node, source)
+    return written[1:].strip() if node.type == "type_annotation" else written
+
+
+def _property(parameter: Any) -> bool:
+    """Whether a constructor's parameter is a property of the class: written with an accessibility keyword,
+    `readonly` or `override`."""
+    return any(child.type == "accessibility_modifier" or (not child.is_named and child.type in ("readonly", "override"))
+               for child in parameter.children)
+
+
+def _this_assigned(method: Any, source: _Text) -> list[str]:
+    """The names a method assigns on `this` (`this.x = ...`, `this.x += ...`), in order, in arrows nested in it too,
+    but not in a function, a method or a class nested in it, which bind `this` anew."""
+    found: list[str] = []
+    body = method.child_by_field_name("body")
+    stack = [body] if body is not None else []
+    while stack:
+        node = stack.pop()
+        if node.type in ("assignment_expression", "augmented_assignment_expression"):
+            left = node.child_by_field_name("left")
+            if left.type == "member_expression" and left.child_by_field_name("object").type == "this":
+                found.append(_written(left.child_by_field_name("property"), source))
+        if node.type not in _THIS and node.type not in ("method_definition", "class", "class_declaration"):
+            stack.extend(reversed(node.named_children))
+    return found
