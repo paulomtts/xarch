@@ -7,7 +7,7 @@ from xarch.kernel.source import Import
 
 def _imported_module(imp: Import, folder: tuple[str, ...], root: str) -> tuple[str, ...] | None:
     """The steps, below the root package root, of the module an import names it from, folder being the importing
-    file's folder below that root: from the folder when the import names names from it relatively, else from the top
+    file's folder below that root: from the folder when the import is relative, else from the top
     when its first step is root; None when it points outside the root."""
     if imp.relative:
         return _relative_target(imp, folder)

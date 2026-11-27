@@ -1071,8 +1071,8 @@ keys:
   testing.declared[].title:
     meaning: where the title of a test a call declares is
     accepts: >-
-      {position: <n>, keyword: <name>} of the call's arguments, at least one of them; needed with call, refused with
-      function
+      {position: <n>, keyword: <name>} of the call's arguments, at least one of them (n may be negative, counted from
+      the end); needed with call, refused with function
     example: |
       testing:
         files: [check_*%extension%]
@@ -1083,8 +1083,8 @@ keys:
   testing.declared[].body:
     meaning: where the body of a test a call declares is
     accepts: >-
-      {position: <n>, keyword: <name>} of the call's arguments, at least one of them; needed with call, refused with
-      function
+      {position: <n>, keyword: <name>} of the call's arguments, at least one of them (n may be negative, counted from
+      the end); needed with call, refused with function
     example: |
       testing:
         files: [check_*%extension%]
