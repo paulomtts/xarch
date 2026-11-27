@@ -81,9 +81,10 @@ class ParameterCall:
 @dataclass(frozen=True)
 class Callback:
     """A call of a function's own parameter by its bare name, `<parameter>(...)`, and the line it is on: the name of
-    the function whose parameter it is ("<lambda>" for a lambda), and of the parameter; receiver is whether the
-    parameter is the first one of a method, the object or class it is called on; annotated whether its annotation
-    says it is a callable. Only a parameter its function's signature alone binds is read, as for a ParameterCall."""
+    the function whose parameter it is (a function written with no name named as each reader names one, such as
+    "<lambda>" or "<anonymous>"), and of the parameter; receiver is whether the parameter is the first one
+    of a method, the object or class it is called on; annotated whether its annotation says it is a callable.
+    Only a parameter its function's signature alone binds is read, as for a ParameterCall."""
     line: int
     function: str
     parameter: str

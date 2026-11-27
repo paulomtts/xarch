@@ -63,22 +63,24 @@ every name an `export ... from` takes, which binds none in the file. A whole-mod
 A name is read as TypeScript scopes it, through the innermost scope that binds it: a block (a statement block, a
 `for` head, a catch clause, a switch body, an enum body), which binds its `let` and `const` declarations and the
 functions and classes it declares; a function, arrow, method, or a signature or function type, which binds its
-parameters and every `var` of its body; a class, interface or type alias, which binds its type parameters (and a class
-or function expression its own name); a namespace, by its block; then the file. A class body binds no name its
-methods read, since a member is read only on its object. A declaration binds through its whole scope, before it as
-after it, and a `declare` binds nothing. Each scope binds a name once in each of two spaces: an interface, a type alias
-and a type parameter bind a type, a variable, parameter or function a value, and an import, a class, an enum and a
-namespace both; a name written where a type is read (`let v: X`) is looked up among types, any other among values.
-A name reaches what an import binds it to only when that scope binds it by the import and nothing else (a second,
-different binding, or an assignment to it, makes it reach nothing): a name of the app by the root's name, the steps
-of the file below the root and the name (from the project folder for an import written relative that climbs out of
-the root), bound none of its steps, since a relative import names none of them from the top; an outside name by its
-package, the steps below it and the name, each of them bound; a whole module by its steps alone; an import that is
-unresolved, nothing. The one declaration followed is a plain rebinding, `const x = y` or `let x = y` with a bare name
-on each side: x reaches what y reaches, read from the scope of x outwards (a ring of them reaching nothing);
-destructuring is never followed. A name no scope binds that the reader is handed as one the language binds without
-an import (the data file's builtins) reaches the global namespace, ("globalThis", name), bound none of its steps, and
-`globalThis.x` is ("globalThis", "x").
+parameters and every `var` of its body; a class, interface or type alias, which binds its type parameters (and a
+class or function expression its own name); a namespace (written `namespace`, or with the older keyword), by its
+block; then the file. A class body binds no name its methods read, since a member is read only on its object. The
+type parameters `infer U` and a mapped type's `[K in ...]` bind no name. `const x = require("m")` binds x to nothing,
+since the import it makes binds no name, so a member called on x is no call and reaches no import. A declaration
+binds through its whole scope, before it as after it, and a `declare` binds nothing. Each scope binds a name once in
+each of two spaces: an interface, a type alias and a type parameter bind a type, a variable, parameter or function a
+value, and an import, a class, an enum and a namespace both; a name written where a type is read (`let v: X`) is
+looked up among types, any other among values. A name reaches what an import binds it to only when that scope binds
+it by the import and nothing else (a second, different binding, or an assignment to it, makes it reach nothing): a
+name of the app by the root's name, the steps of the file below the root and the name (from the project folder for an
+import written relative that climbs out of the root), bound none of its steps, since a relative import names none of
+them from the top; an outside name by its package, the steps below it and the name, each of them bound; a whole
+module by its steps alone; an import that is unresolved, nothing. The one declaration followed is a plain rebinding,
+`const x = y` or `let x = y` with a bare name on each side: x reaches what y reaches, read from the scope of x
+outwards (a ring of them reaching nothing); destructuring is never followed. A name no scope binds that the reader is
+handed as one the language binds without an import (the data file's builtins) reaches the global namespace,
+("globalThis", name), bound none of its steps, and `globalThis.x` is ("globalThis", "x").
 
 A use is every name read, in code or in a type, called or not, with the chain of members read on it, `a.b.c` once as
 the whole chain (`a["b"]`, with a string written whole, reads as `a.b`, and `a!.b` as `a.b`), and the name of a JSX
@@ -95,18 +97,20 @@ from 0 up to the first one spread: a string with its quotes, a template with no 
 number, true, false, null and undefined; its type arguments (`f<T, U>()`) in order, each what a type name reaches
 through an import or None; no keyword argument, since TypeScript passes none by name; and the function of the top
 level it sits in, however deep: the outermost function declaration, method of a class, or top-level `const f` whose
-value is an arrow or a function expression ("" at the top level). A call whose callee is a member and reaches no import
-is a method call by the member's name, with its literals and function as a call holds them, held when the chain of
-members it is read on starts from `this` inside a method of a class, or an arrow in one (a function nested in it binds
-`this` anew). A method call on a parameter itself, `p.read()`, is also a parameter call, and a call of a parameter by
-its bare name a callback, each only when the nearest scope that binds the name binds it as a parameter and nothing
-else, and nothing assigns to it: a callback names the function whose parameter it is (its own name, else the name of
-the variable it is the value of, else <anonymous>), is never a receiver, since TypeScript has none, and is annotated as
-a callable when its annotation is a function type written in place or Function, alone, in parentheses or in a union;
-an alias or an interface that is callable is not read so (callback is partial).
+value is an arrow or a function expression ("" at the top level). A call whose callee is a member and reaches no
+import is a method call by the member's name, with its literals and function as a call holds them, held when the
+chain of members it is read on starts from `this` inside a method of a class, or an arrow in one (a function nested
+in it, or a method of an object literal, binds `this` anew). A method call on a parameter itself, `p.read()`, is also
+a parameter call, and a call of a parameter by its bare name a callback, each only when the nearest scope that binds
+the name binds it as a parameter and nothing else, and nothing assigns to it: a callback names the function whose
+parameter it is (its own name, else the name of the variable it is the value of, else <anonymous>), is never a
+receiver, since TypeScript has none, and is annotated as a callable when its annotation is a function type written in
+place or Function, alone, in parentheses or in a union; an alias or an interface that is callable is not read so
+(callback is partial).
 
 A file names (named) every name its text mentions: each identifier, type name and property name, an import's and an
-export list's included.
+export list's included, but the name a declaration declares (a function, class, method, interface, type alias, enum,
+namespace or method signature) and the names its parameters bind; a variable's and a property's name are mentioned.
 
 Every walk of the tree is iterative, by tree-sitter's cursor or by a stack that hands each node its parent (tree-sitter
 finds a node's parent only by walking down from the root), so that a deeply nested expression never exhausts Python's
@@ -167,6 +171,11 @@ _MENTIONS = frozenset({"identifier", "type_identifier", "shorthand_property_iden
 """The nodes that mention a name."""
 _NAMED = _MENTIONS | {"property_identifier", "shorthand_property_identifier_pattern"}
 """The nodes whose text is a name the file mentions (named)."""
+_NAMING = frozenset({"function_declaration", "generator_function_declaration", "function_signature",
+                     "function_expression", "generator_function", "class_declaration", "abstract_class_declaration",
+                     "class", "method_definition", "method_signature", "abstract_method_signature",
+                     "interface_declaration", "type_alias_declaration", "enum_declaration"})
+"""The declarations whose name field names what they declare, which the file does not count as mentioned."""
 _GLOBAL = "globalThis"
 """The namespace a name the language binds without an import is read in, and the name that reads it."""
 _REFLECTED = (_GLOBAL, "Reflect", "get")
@@ -197,8 +206,9 @@ of their own."""
 _GENERIC = frozenset({"class_declaration", "abstract_class_declaration", "class", "interface_declaration",
                       "type_alias_declaration"})
 """The declarations that bind their type parameters, and a class expression its own name, in a scope of their own."""
-_CLASSES = frozenset({"class_declaration", "abstract_class_declaration", "enum_declaration", "internal_module"})
-"""The declarations that bind their name as a value and as a type in the block they are in."""
+_CLASSES = frozenset({"class_declaration", "abstract_class_declaration", "enum_declaration"})
+"""The declarations that bind their name as a value and as a type in the block they are in, beside a namespace (see
+_namespace)."""
 _TYPES = frozenset({"interface_declaration", "type_alias_declaration"})
 """The declarations that bind their name as a type alone in the block they are in."""
 _LITERALS = frozenset({"string", "number", "true", "false", "null", "undefined"})
@@ -339,7 +349,7 @@ def _parsed(name: str, path: tuple[str, ...], text: str, parser: Any, standard: 
     mentioned = _mentioned(nodes, source)
     return SourceFile(name, path, read.imports, _comments(tree.root_node, source), calls=read.calls, uses=read.uses,
                       parameter_calls=read.parameter_calls,
-                      named=frozenset(_written(node, source) for node in nodes if node.type in _NAMED),
+                      named=_named(nodes, source),
                       callbacks=read.callbacks, method_calls=read.method_calls,
                       unmentioned=frozenset(key for key, bound in reading.taken if bound not in mentioned),
                       lines=source.lines())
@@ -707,7 +717,7 @@ class _Reading:
             method = kind == "method_definition" and parent is not None and parent.type == "class_body"
             name = node.child_by_field_name("name")
             top = at.top or (self._text(name) if name is not None and (kind in _DECLARED or method) else "")
-            held = False if kind in _THIS else True if method else at.held
+            held = method or (at.held and kind not in _THIS and kind != "method_definition")
             return _At((scope, *at.chain), scope, scope, top, held, at.ambient)
         if kind in _BLOCKS or kind in _GENERIC:
             scope = _Scope()
@@ -759,7 +769,7 @@ class _Reading:
             self._bind(field("name"), at.block, at)
         elif kind in ("function_expression", "generator_function", "class") and field("name") is not None:
             self._bind(field("name"), inner.chain[0], at, spaces=_BOTH if kind == "class" else (_VALUE,), own=True)
-        elif kind in _CLASSES:
+        elif kind in _CLASSES or _namespace(node):
             self._bind(_leftmost(field("name")), at.block, at, spaces=_BOTH)
         elif kind in _TYPES:
             self._bind(field("name"), at.block, at, spaces=(_TYPE,))
@@ -816,16 +826,16 @@ class _Reading:
                 self.binders.add(name.id)
             return inner
         if kind in _CHAINS:
+            if kind == "subscript_expression" and not _literal_index(node):
+                base, attrs = _chain(node.child_by_field_name("object"), self.source)
+                if base.type == "identifier":
+                    self.events.append(("dynamic", node, self._text(base), attrs, at.chain))
             if parent is not None and _continues(parent, node):
                 return inner
             base, attrs = _chain(node, self.source)
             if base.type == "identifier" and attrs:
                 self.events.append(("use", node, self._text(base), attrs, _VALUE, at.chain))
                 return None
-            if kind == "subscript_expression":
-                base, attrs = _chain(node.child_by_field_name("object"), self.source)
-                if base.type == "identifier":
-                    self.events.append(("dynamic", node, self._text(base), attrs, at.chain))
             return inner
         if kind in ("call_expression", "new_expression"):
             self._called(node, at)
@@ -925,6 +935,29 @@ def _names(pattern: Any | None) -> Iterable[Any]:
             child = node.child_by_field_name("value" if node.type == "pair_pattern" else "left")
             if child is not None:
                 stack.append(child)
+
+
+def _namespace(node: Any) -> bool:
+    """Whether a node declares a namespace, written `namespace` or, as before it, with the older keyword: a
+    declaration with a name and a block for its body, and no parameters."""
+    body = node.child_by_field_name("body")
+    return (body is not None and body.type == "statement_block" and node.child_by_field_name("name") is not None
+            and node.child_by_field_name("parameters") is None)
+
+
+def _named(nodes: list[Any], source: _Text) -> frozenset[str]:
+    """Every name the text mentions (see _NAMED), but the name a declaration declares (a function, class, method,
+    interface, type alias, enum, namespace or member signature) and the names its parameters bind."""
+    declared: set[int] = set()
+    for node in nodes:
+        name = node.child_by_field_name("name") if node.type in _NAMING or _namespace(node) else None
+        if name is not None:
+            declared.update(child.id for child in _nodes(name))
+        elif node.type in ("required_parameter", "optional_parameter"):
+            declared.update(name.id for name in _names(node.child_by_field_name("pattern")))
+        elif node.type == "arrow_function" and node.child_by_field_name("parameter") is not None:
+            declared.add(node.child_by_field_name("parameter").id)
+    return frozenset(_written(node, source) for node in nodes if node.type in _NAMED and node.id not in declared)
 
 
 def _leftmost(name: Any | None) -> Any | None:

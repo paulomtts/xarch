@@ -40,6 +40,10 @@ def test_a_type_and_a_value_of_one_name_are_read_each_in_its_space(tmp_path):
     pytest.param("a.tsx", 'import { Foo } from "./foo.tsx";\nconst e = <Foo />;', Use(2, ("src", "foo", "Foo"), 0), id="a JSX element"),
     pytest.param("a.ts", 'import * as cp from "node:child_process";\ncp[name]();',
                  Use(2, ("globalThis", "Reflect", "get"), 0, ("node:child_process",)), id="a computed member"),
+    pytest.param("a.ts", 'import * as cp from "node:child_process";\ncp[name].x();',
+                 Use(2, ("globalThis", "Reflect", "get"), 0, ("node:child_process",)), id="a computed member a chain goes on from"),
+    pytest.param("a.ts", 'import * as cp from "node:child_process";\ncp[name]!;',
+                 Use(2, ("globalThis", "Reflect", "get"), 0, ("node:child_process",)), id="a computed member under !"),
 ])
 def test_a_name_reaches_what_binds_it(tmp_path, name, text, use):
     assert use in read_a(tmp_path, text, name).uses
@@ -52,6 +56,8 @@ def test_a_name_reaches_what_binds_it(tmp_path, name, text, use):
     pytest.param('import { e } from "m";\ntry {} catch (e) { e; }', ("m", "e"), id="a catch parameter"),
     pytest.param('import { f } from "m";\nfunction g() { f(); function f() {} }', ("m", "f"), id="a hoisted declaration"),
     pytest.param('import { v } from "m";\nfunction g() { v; var v = 1; }', ("m", "v"), id="a hoisted var"),
+    pytest.param('import { a } from "m";\nnamespace a {}\na.b;', ("m", "a", "b"), id="a namespace"),
+    pytest.param('import { a } from "m";\nmodule a {}\na.b;', ("m", "a", "b"), id="a namespace by the older keyword"),
 ])
 def test_a_name_another_binding_shadows_is_no_use(tmp_path, text, never):
     assert not [u for u in read_a(tmp_path, text).uses if u.name == never]
@@ -111,6 +117,12 @@ def test_a_call_of_a_parameter_by_its_bare_name(tmp_path, text, callback):
     assert read_a(tmp_path, text).callbacks == (callback,)
 
 
-def test_the_file_names_every_name_it_mentions_types_included(tmp_path):
-    text = 'import { a as b } from "m";\nclass C {\n  x: T;\n  m() { b.c({ d }); }\n}\n'
-    assert read_a(tmp_path, text).named == frozenset({"a", "b", "C", "x", "T", "m", "c", "d"})
+def test_an_object_literal_s_method_binds_this_anew(tmp_path):
+    text = "class A {\n  m() {\n    const o = { n() { this.y(); } };\n    this.z();\n  }\n}\n"
+    assert [(c.name, c.held) for c in read_a(tmp_path, text).method_calls] == [("y", False), ("z", True)]
+
+
+def test_the_file_names_every_name_it_mentions_types_included_but_what_a_declaration_declares(tmp_path):
+    text = ('import { a as b } from "m";\nclass C {\n  x: T;\n  m(p: P) { b.c({ d }); }\n}\nfunction f(q) {}\n'
+            "interface I { s(): void; t: U }\ntype Z = V;\nenum E { K }\nnamespace N {}\n")
+    assert read_a(tmp_path, text).named == frozenset({"a", "b", "x", "T", "P", "c", "d", "t", "U", "V", "K"})

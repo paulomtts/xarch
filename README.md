@@ -267,7 +267,9 @@ worked out when the code runs cannot be followed at all: a call of what imports 
 green `check` says no file names a forbidden name in a way it follows, not that the code never reaches one.
 
 `language` names the language of the app: `python`, the default, or `typescript`, whose reader comes with the extra
-`xarch[typescript]` (without it, a TypeScript profile is refused with the command that installs it). What is
+`xarch[typescript]` (without it, a TypeScript profile is refused with the command that installs it). The TypeScript
+reader reads `require("m")` as an import but `const x = require("m")` binds x to nothing, so a member called on x is
+no call and reaches no import; nor does it bind the type parameters of `infer U` or of a mapped type. What is
 true of a language as a whole lives in a data file shipped beside the profiles, `xarch/architectures/presets/language/
 <name>.yaml`, the way `testing: pytest` resolves to `presets/testing/pytest.yaml`: the endings of a source file
 (`extensions`, a list; the first is the one messages print), the files that stand for a folder (`package_files`, a
