@@ -47,8 +47,10 @@ scaffold and layout, which refuse a new private name and leave a private folder 
 to them and prints it. No other file of xarch's code reads an attribute `private` or names `is_private_name`; PRIVACY
 lists those that do, with why, and a stale entry fails.
 
-EXEMPT names every file or word that stays, with why; a stale entry fails the test. Nothing is exempt by pattern but
-the reader and the platform.
+FORMAT_WORDS names the words a data file gives that are words of the profile format and of xarch's prose too
+(interface, index), with why: the guard looks for neither, and each must be one some language gives. EXEMPT names every
+file or word that stays, with why; a stale entry fails the test. Nothing is exempt by pattern but the readers and the
+platform.
 """
 import ast
 import re
@@ -66,12 +68,15 @@ from xarch.kernel.placement import Marks
 from xarch.profile_values.language import CheckedLanguage
 
 SRC = Path(xarch.__file__).parent
-READING_SOURCE = {"ast", "tokenize", "symtable", "inspect", "importlib"}
+READING_SOURCE = {"ast", "tokenize", "symtable", "inspect", "importlib", "tree_sitter", "tree_sitter_typescript"}
 DATA = (("importlib", "resources"), ("importlib", "metadata"))
 
 READERS: dict[str, tuple[set[str], str]] = {
     "modules/rules/adapters/fs_source_tree.py": (
         {"ast", "tokenize"}, "the seam: the SourceTree adapter, which parses the checked app's files into SourceFile"),
+    "modules/rules/adapters/tree_sitter_source_tree.py": (
+        {"tree_sitter", "tree_sitter_typescript"},
+        "the seam: the SourceTree adapter of TypeScript, the only file that imports its grammar"),
 }
 
 
@@ -126,7 +131,15 @@ NAMES_BESIDES = {"iskeyword", "kwlist", "isidentifier"}
 IDENTIFIER_FREE = {"protocol", "typing", "typing_extensions"}
 """Words that are literal text and docstring prose to the guard but may be identifiers: xarch's own ports are
 typing.Protocol."""
-SEAM = ("modules/rules/adapters/fs_source_tree.py", "platform/")
+FORMAT_WORDS: dict[str, str] = {
+    "interface": "the fact class.interface, the port's parameter and the format's word for a port: a word of the "
+                 "format, not one language's keyword",
+    "index": "xarch's prose (a problem names an entry by its index from 0); the ending pattern still finds a file that "
+             "stands for a folder",
+}
+"""Words a language's data file gives that are also words of the profile format and of xarch's own prose, with why:
+the guard does not look for them, as a word or as part of an identifier."""
+SEAM = ("modules/rules/adapters/fs_source_tree.py", "modules/rules/adapters/tree_sitter_source_tree.py", "platform/")
 """The reader adapter and the platform: where the language and its interpreter are allowed to be named."""
 
 EXEMPT: dict[tuple[str, str], str] = {
@@ -143,6 +156,9 @@ EXEMPT: dict[tuple[str, str], str] = {
     ("modules/rules/domain/parsed.py", "from"): "the records the reader fills say how it reads an import by an import "
                                                 "of the language it reads: the engine's Python-shaped bundles, left on "
                                                 "purpose (engine R3-2)",
+    ("modules/rules/domain/parsed.py", "import"): "the records the reader fills say how it reads an import by an "
+                                                  "import of the language it reads: the engine's Python-shaped bundles, "
+                                                  "left on purpose (engine R3-2)",
     ("__main__.py", "python"): "`python -m xarch` is how the interpreter that runs xarch starts it, not the language "
                                "xarch checks",
     ("kernel/logic/cases.py", "_"): "the separator of snake_case, the case a profile asks for with `{name:snake}` in the "
@@ -150,23 +166,38 @@ EXEMPT: dict[tuple[str, str], str] = {
 }
 
 
-def language_words(language: Path = LANGUAGE) -> tuple[re.Pattern[str], set[str]]:
-    """The pattern of the words the data file gives, as literal text (each step of an interface mark's base and of a
-    dynamic name, and each keyword of a mark), and the lowercase words of an identifier."""
-    data = yaml.safe_load(language.read_text(encoding="utf-8"))
+def marked_steps(data: dict) -> set[str]:
+    """Each step of an interface mark's base and of a dynamic name the data file gives, and each keyword of a mark."""
     marks = data.get("interface", ())
     named = (*(mark["base"] for mark in marks if "base" in mark), *data.get("dynamic", ()))
-    steps = {step for name in named for step in outside_steps(name, data.get("member", ""))} | {
+    return {step for name in named for step in outside_steps(name, data.get("member", ""))} | {
         mark["keyword"] for mark in marks if "keyword" in mark}
+
+
+def given_words(language: Path) -> set[str]:
+    """The words the data file gives that are not its title nor an ending, before the words of the format are taken
+    out: the stem of each file that stands for a folder, and its marked steps."""
+    data = yaml.safe_load(language.read_text(encoding="utf-8"))
+    files = Marks(tuple(data["extensions"]), tuple(data.get("package_files", ())))
+    return marked_steps(data) | {stem(name, files) or "" for name in files.package_files} - {""}
+
+
+def language_words(language: Path = LANGUAGE) -> tuple[re.Pattern[str], set[str]]:
+    """The pattern of the words the data file gives, as literal text (each step of an interface mark's base and of a
+    dynamic name, and each keyword of a mark), and the lowercase words of an identifier; the words of the format
+    (FORMAT_WORDS) are neither."""
+    data = yaml.safe_load(language.read_text(encoding="utf-8"))
+    steps = marked_steps(data) - set(FORMAT_WORDS)
     marks = Marks(tuple(data["extensions"]), tuple(data.get("package_files", ())))
     stems = (stem(name, marks) or "" for name in marks.package_files)
-    words = {word for word in (data["namespace"], data.get("cache", ""), *stems, *steps, *WORDS_BESIDES) if word}
+    words = {word for word in (data["namespace"], data.get("cache", ""), *stems, *steps, *WORDS_BESIDES)
+             if word and word not in FORMAT_WORDS}
     ending = "|".join(re.escape(extension) for extension in marks.extensions)
     whole = "|".join(sorted((re.escape(word) for word in words), key=len, reverse=True))
     title = f"(?i:{re.escape(data['title'])})"
     pattern = re.compile(rf"(?<![A-Za-z0-9_])(?:{title}|{whole})(?![A-Za-z0-9_])|(?:{ending})(?![A-Za-z0-9_])")
     return pattern, {data["title"].lower(), data["namespace"], *{s.lower() for s in steps} - IDENTIFIER_FREE,
-                     *WORDS_BESIDES, *NAMES_BESIDES}
+                     *WORDS_BESIDES, *NAMES_BESIDES} - set(FORMAT_WORDS)
 
 
 TOKEN_KEYS = ("private", "call", "shebang")
@@ -232,9 +263,11 @@ def ticked_pattern(language: Path = LANGUAGE, testing: Path = TESTING) -> re.Pat
                for name in fixture.get(key, ()))}
     markers = comment_markers(data)
     tokens = alternatives((*(data[key] for key in TOKEN_KEYS if key in data), *data.get("nothing", ()), *markers))
-    special, importing = data.get("special") or "(?!)", re.escape(data["importing"].split("{")[0].strip())
+    special = data.get("special") or "(?!)"
+    importing = re.escape(data["importing"].split("{")[0].strip()) if "importing" in data else "(?!)"
+    private = re.escape(data["private"]) if "private" in data else "(?!)"
     words = "|".join(re.escape(name) for name in sorted({*data.get("nothing", ()), *names}, key=len, reverse=True))
-    return re.compile(rf"^(?:{tokens})$|(?<!\w)(?:{words})(?!\w)|(?<!\w)(?:{special})(?!\w)|^{re.escape(data['private'])}\w"
+    return re.compile(rf"^(?:{tokens})$|(?<!\w)(?:{words})(?!\w)|(?<!\w)(?:{special})(?!\w)|^{private}\w"
                       rf"|^(?:{alternatives(markers)})|^{importing}(?= )")
 
 
@@ -294,12 +327,16 @@ def test_every_language_xarch_ships_names_a_reader():
     assert LANGUAGES and {path.stem for path in LANGUAGES} <= {reader.LANGUAGE for reader in wiring.READERS}
 
 
+def test_every_format_word_is_one_some_language_gives():
+    assert sorted(set(FORMAT_WORDS) - set().union(*(given_words(language) for language in LANGUAGES))) == []
+
+
 def test_the_test_only_languages_are_the_brace_and_the_percent_ones():
     assert [path.stem for path in TEST_LANGUAGES] == ["brace", "percent"]
 
 
 @pytest.mark.parametrize("stem, expected", [
-    pytest.param("brace", {"Brace", "globalThis", "node:module", "createRequire", "interface"}, id="brace"),
+    pytest.param("brace", {"Brace", "globalThis", "node:module", "createRequire"}, id="brace"),
     pytest.param("percent", {"Percent", "%SYSTEM", "OBJ", "Load", "Abstract"}, id="percent"),
 ])
 def test_the_guard_reads_the_words_of_a_test_only_language(stem, expected):
@@ -496,6 +533,12 @@ def test_no_docstring_of_the_engine_writes_the_code_of_the_language_of_the_data_
 def test_the_guard_finds_the_code_of_the_language_quoted_in_a_docstring(tmp_path, text, found):
     (tmp_path / "engine.py").write_text(text)
     assert sorted(what for _, _, what in ticked_leaks(tmp_path, ("engine.py",), ticked_pattern())) == sorted(found)
+
+
+def test_the_guard_reads_a_language_that_gives_no_private_prefix_and_no_importing(tmp_path):
+    brace = next(path for path in TEST_LANGUAGES if path.stem == "brace")
+    (tmp_path / "engine.py").write_text('"""A name `_x` and `// note`."""\n')
+    assert [what for _, _, what in ticked_leaks(tmp_path, ("engine.py",), ticked_pattern(brace))] == ["//"]
 
 
 PRIVACY: dict[str, str] = {

@@ -108,7 +108,7 @@ parts:
         may: [module.ports, module.domain, parts.kernel, parts.kernel-logic, parts.profile-values, parts.platform,
               parts.contract]
         must: [parts.platform, parts.contract]
-        libraries: [ast, tokenize]
+        libraries: [ast, tokenize, tree_sitter, tree_sitter_typescript]
       uses:
         never: ambient
       holds:

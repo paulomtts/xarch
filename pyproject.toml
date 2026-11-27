@@ -22,6 +22,9 @@ dependencies = [
     "typer>=0.27.3",
 ]
 
+[project.optional-dependencies]
+typescript = ["tree-sitter>=0.27", "tree-sitter-typescript>=0.23"]
+
 [project.urls]
 Repository = "https://github.com/paulomtts/xarch"
 Issues = "https://github.com/paulomtts/xarch/issues"
@@ -37,6 +40,8 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.1.1",
     "ruff>=0.17.5",
+    "tree-sitter>=0.27",
+    "tree-sitter-typescript>=0.23",
 ]
 
 [tool.uv.build-backend]

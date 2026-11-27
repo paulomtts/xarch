@@ -13,6 +13,13 @@ All notable changes to this project are written here. The format follows
 - A test form's `title` and `body` take a negative `position`, counted from the end (`body: {position: -1}`).
 - A language's `importing` may write `{path}`, the imported file's path from the importing one, instead of `{dotted}`;
   its other text is kept as written, braces included.
+- `language: typescript`: a reader of `.ts`, `.tsx`, `.mts` and `.cts` files built on tree-sitter, installed with the
+  extra `xarch[typescript]`; without the extra a TypeScript profile is refused, saying how to install it.
+
+### Changed
+
+- `file_types.yaml` no longer lists `.ts`: TypeScript's own data file names it, so the docs of a Python app still fence
+  a quoted `.ts` file as `typescript`.
 
 ### Fixed
 

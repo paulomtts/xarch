@@ -1,5 +1,5 @@
-"""SourceTree on the local filesystem for Python, the one language xarch reads: lists the files whose name ends in one
-of the endings it is given, and parses one as Python with ast and tokenize, never running it.
+"""SourceTree on the local filesystem for Python: lists the files whose name ends in one of the endings it is given,
+and parses one as Python with ast and tokenize, never running it.
 
 A name in a call or a class base is read as Python scopes it: through the innermost function, lambda or
 comprehension that binds it (a class body only for its own statements), then the module. It is a Ref only when that
@@ -240,7 +240,7 @@ class FsSourceTree:
             if isinstance(text, SourceFile):
                 found.append(text)
                 continue
-            name = root.joinpath(*path).relative_to(root.parent).as_posix()
+            name = self._reads.name_of(root, path)
             where = _Where((root.name, *path[:-1]), root, self._fs)
             entry = stored.get(path)
             if self._reads.entry_is_fresh(entry, text, where.exists):

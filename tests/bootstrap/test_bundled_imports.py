@@ -36,7 +36,8 @@ WHERE = {
     "controller": ("its own module's `application/controller.py`, `application/services/`, `contract/` and "
                    "`domain/errors`, `kernel/`, `kernel/logic/`, `profile_values/`", []),
     "adapters": ("its own module's `adapters/`, `application/ports/` and `domain/`, `kernel/`, `kernel/logic/`, "
-                 "`profile_values/`, `platform/`, any module's `contract/`", ["ast", "tokenize"]),
+                 "`profile_values/`, `platform/`, any module's `contract/`", ["ast", "tokenize", "tree_sitter",
+                                                                                  "tree_sitter_typescript"]),
     "platform": ("`platform/`, `kernel/`, `kernel/logic/`", ["yaml"]),
     "cli": ("`cli/`, `cli/reports/`, any module's `application/controller.py` and `contract/`, `kernel/`, "
             "`kernel/logic/`", ["typer"]),
@@ -56,7 +57,7 @@ RULES = {
     ("web", "may"): (12, "f3ce8e2f0861c5a2"), ("web", "must"): (1, "cb8bbbfa024c046c"),
     ("web", "libraries"): (24, "058402903c045a47"),
     ("architecture.yaml", "may"): (15, "8d51891e5aa618dc"), ("architecture.yaml", "must"): (1, "cb8bbbfa024c046c"),
-    ("architecture.yaml", "libraries"): (30, "27ee07b82ce0c6a6"),
+    ("architecture.yaml", "libraries"): (30, "ca068c13336746bd"),
 }
 """For each profile and key of the group: how many rules it expands to, and the first 16 hex digits of the SHA-256 of
 their checks text before the change. The rules come in the order of the parts, which became the folder tree's reading

@@ -30,6 +30,7 @@ from xarch.modules.rules.adapters.read_cache import ReadCache
 from xarch.modules.rules.adapters.source_trees import SourceTrees
 from xarch.modules.rules.adapters.spec_check_format import SpecCheckFormat
 from xarch.modules.rules.adapters.spec_profile import SpecProfiles
+from xarch.modules.rules.adapters.tree_sitter_source_tree import TreeSitterSourceTree
 from xarch.modules.rules.application.controller import ReaderController, RulesController
 from xarch.modules.rules.application.ports.source_tree import SourceTree
 from xarch.modules.rules.application.services.app_check import AppCheckService
@@ -69,7 +70,7 @@ from xarch.platform.yaml_writer import YamlWriter
 BUNDLED = PackageData("xarch", "architectures")
 """Where the bundled profiles, their files and the testing presets ship."""
 
-READERS = (FsSourceTree,)
+READERS = (FsSourceTree, TreeSitterSourceTree)
 """The readers of the checked source, one per language xarch reads, each naming that language in its own LANGUAGE. A
 profile's language chooses among them; a second language needs only its reader in this tuple."""
 RUNTIME = InterpreterRuntime
@@ -96,7 +97,7 @@ class _Controllers:
 
 
 def _trees(fs: FileSystem, cache: Path | None) -> SourceTrees:
-    """A reader per language xarch reads, built over one file system, the main reader keeping what it read in cache
+    """A reader per language xarch reads, built over one file system, each reader keeping what it read in cache
     (None: nothing)."""
     reads = ReadCache(fs, cache, CODE)
     return SourceTrees(fs, {reader.LANGUAGE: reader(fs, reads) for reader in READERS})

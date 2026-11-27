@@ -50,6 +50,8 @@ class ReadCache:
         return files if stored == version and isinstance(files, dict) else {}
 
     def keep(self, store: Path, version: str, files: dict) -> None:
+        """Write what the store keeps, the files read with the version of the code that read them; a store that
+        cannot be written is left as it was."""
         try:
             self._fs.replace_bytes(store, pickle.dumps((version, files), protocol=pickle.HIGHEST_PROTOCOL))
         except OSError:
@@ -58,7 +60,7 @@ class ReadCache:
     def read_text(self, root: Path, path: tuple[str, ...]) -> str | SourceFile:
         """The file below root as UTF-8 text; one that is not UTF-8, or cannot be read, as a file holding why as its
         unreadable error."""
-        name = root.joinpath(*path).relative_to(root.parent).as_posix()
+        name = self.name_of(root, path)
         try:
             return self._fs.read_text(root.joinpath(*path))
         except UnicodeDecodeError as e:
@@ -68,7 +70,12 @@ class ReadCache:
         except OSError as e:
             return SourceFile(name, path, (), error=Unparsable(0, f"cannot be read ({e.strerror or e})", unreadable=True))
 
+    def name_of(self, root: Path, path: tuple[str, ...]) -> str:
+        """How the file at path below root is shown: its path below the root's folder, the root's name first."""
+        return root.joinpath(*path).relative_to(root.parent).as_posix()
+
     def text_digest(self, text: str) -> str:
+        """A digest of the text a file was read as, by which a kept entry is known to stand for it."""
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
     def entry_is_fresh(self, entry: tuple | None, text: str, exists: Callable[[tuple[str, ...]], bool]) -> bool:

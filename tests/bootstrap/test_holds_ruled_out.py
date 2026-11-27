@@ -213,6 +213,7 @@ RULED_OUT = {
         "modules/rules/adapters/source_trees.py",
         "modules/rules/adapters/spec_check_format.py",
         "modules/rules/adapters/spec_profile.py",
+        "modules/rules/adapters/tree_sitter_source_tree.py",
         "modules/rules/application/controller.py",
         "modules/rules/application/ports/check_format.py",
         "modules/rules/application/ports/profile.py",

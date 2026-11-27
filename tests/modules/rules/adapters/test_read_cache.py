@@ -57,6 +57,10 @@ def test_a_file_that_reads_gives_its_text(tmp_path):
     assert CACHE.read_text(tmp_path / "app", ("a.ts",)) == "x\n"
 
 
+def test_a_file_is_named_by_its_path_below_the_root_s_folder(tmp_path):
+    assert CACHE.name_of(tmp_path / "app", ("core", "a.x")) == "app/core/a.x"
+
+
 def test_an_entry_is_fresh_when_its_text_and_what_its_imports_found_are_the_same():
     entry = (CACHE.text_digest("x"), ((("a",), True),), None)
     assert CACHE.entry_is_fresh(entry, "x", lambda steps: True)
