@@ -147,6 +147,22 @@ supplies:
   class.immutable: exact
   class.interface: exact
   class.record: exact
+  function: exact
+  function.top_level: exact
+  function.statements: exact
+  function.shape: exact
+  function.signature: exact
+  function.parameters: exact
+  function.return_annotation: exact
+  function.sole_call: exact
+  function.decorated: exact
+  function.forwards: exact
+  function.returns: exact
+  function.blocks: exact
+  function.expressions: exact
+  function.asserts: {partial: "TypeScript has no assert statement: a call of what node:assert or node:assert/strict exports is read as one, an assertion library's call is not"}
+  function.mentions: exact
+  function.named: exact
   union: exact
   module_functions: exact
   constant: exact

@@ -152,6 +152,36 @@ named with `#`; no name is private by a prefix. The pieces of a file are its fun
 each from its first line (its export and its decorators included) to its last, and the methods of its classes, each
 from its first decorator to the end of its last overload, in the order of their first line.
 
+A function is read from the declaration that holds its body, the last of its overloads (an interface's method
+signature, or an abstract method, has none, and its body is empty, as a Protocol's `...` methods are). Its parameters
+are in order, each named as written (a destructuring by its text, a rest parameter without its `...`), with its
+annotation as written ("" for none) and a default when it is written `= x` or optional `?`; a `this:` pseudo-parameter
+is dropped, and a method that is not static (an interface's too) has `this` first, with no annotation, since the
+first of a method is its receiver. Its signature's positional parameters are all of them but the rest one, which is
+its star; it has no keyword-only one and no double, as TypeScript passes no argument by name. Its return annotation
+is as written, and the names it returns are the identifiers and type names that annotation holds. Its statements are
+those of its body, nested ones included (a block in braces being none, nor what a `for` head declares), an arrow's
+expression body counting as one; the inert ones are the empty statements and the directive prologue of the body and
+of each function nested in it (`"use strict";`). Its blocks are the statements that open one, by the keyword the data
+file's branching names them with (`for` for a for, for-in and for-of statement; `else` and `catch` belonging to their
+`if` and `try`), and its expressions each conditional expression, recorded as `?`; `&&`, `||` and `??` are no
+choice. It asserts when a call in its body, at any depth, is of what node:assert or node:assert/strict exports,
+imported however; a call of an assertion library is not read as one (asserts is partial). Its mentions are every
+identifier and type name of its body and each member read there; an object's keys are none. Its named are what the
+file's named holds of its decorators and of each of its declarations, overloads included. It is decorated when a
+decorator is written before it. Its sole call is the one call its whole body returns or makes, its directives aside,
+perhaps awaited, or the one an arrow's expression body is: its callee the chain of names it is (`this` among them),
+each argument the bare name it passes, `...` before a spread one, "" for any other, and the members a `return` reads
+on its result. A method forwards to that call's callee, dotted, when it has no decorator, is not static, and the call
+is on a chain of at least two members of `this` that passes each of its parameters straight on, a rest one as
+`...args`. Its shape is the reader's own fingerprint, prefixed `typescript:` so that no other reader's fingerprint
+equals it: a digest of its body's tree with comments, type annotations, type parameters, semicolons and commas left
+out, a string by what it holds (not its quotes), and every local name (a parameter, a name a declaration, a nested
+function, a catch clause, a for-in head or an assignment binds in the body) replaced by its number in order of
+appearance, after whether it is async and a generator and how many positional parameters and whether a rest one it
+has; so that formatting, comments, types and local names do not show, and what it calls, the members it reads, its
+literals and its operators do. A body of inert statements alone has no shape.
+
 Every walk of the tree is iterative, by tree-sitter's cursor or by a stack that hands each node its parent (tree-sitter
 finds a node's parent only by walking down from the root), so that a deeply nested expression never exhausts Python's
 stack, nor takes time that grows with the square of its depth.
@@ -165,6 +195,7 @@ the same, is not parsed again.
 from __future__ import annotations
 
 import bisect
+import hashlib
 import json
 import re
 from collections.abc import Callable, Iterable
@@ -187,7 +218,10 @@ from xarch.modules.rules.domain.parsed import (
     Function,
     Method,
     MethodCall,
+    Parameter,
     ParameterCall,
+    Signature,
+    SoleCall,
     SourceFile,
     Union,
     Use,
@@ -402,7 +436,7 @@ def _parsed(name: str, path: tuple[str, ...], text: str, parser: Any, standard: 
     reading = _Reading(source, standard, places)
     reading.walk(tree.root_node)
     read = reading.read(predefined)
-    declared = _Declaring(source, reading.module, predefined, immutable, interface).read(tree.root_node)
+    declared = _Declaring(source, reading.module, predefined, immutable, interface, read.reached).read(tree.root_node)
     mentioned = _mentioned(nodes, source)
     return SourceFile(name, path, read.imports, _comments(tree.root_node, source), declared.functions,
                       declared.unions, calls=read.calls, classes=declared.classes, uses=read.uses,
@@ -718,13 +752,15 @@ class _At:
 
 @dataclass(frozen=True)
 class _Read:
-    """What the walk of a file read: its imports, and its uses, calls, method calls, parameter calls and callbacks."""
+    """What the walk of a file read: its imports, and its uses, calls, method calls, parameter calls and callbacks;
+    and what the callee of each call an import binds reaches, by the call's node."""
     imports: tuple[Import, ...]
     uses: tuple[Use, ...]
     calls: tuple[Call, ...]
     method_calls: tuple[MethodCall, ...]
     parameter_calls: tuple[ParameterCall, ...]
     callbacks: tuple[Callback, ...]
+    reached: dict[int, tuple[str, ...]] = field(default_factory=dict)
 
 
 class _Reading:
@@ -935,6 +971,7 @@ class _Reading:
         methods: list[MethodCall] = []
         parameters: list[ParameterCall] = []
         callbacks: list[Callback] = []
+        callees: dict[int, tuple[str, ...]] = {}
         for event in self.events:
             line = self.source.place(event[1].start_byte)[0]
             if event[0] == "use":
@@ -948,14 +985,17 @@ class _Reading:
                 if subject is not None:
                     uses.append(Use(line, _REFLECTED, 0, subject))
             else:
-                self._call_read(line, *event[2:], calls, methods, parameters, callbacks)
-        return _Read(imports, tuple(uses), tuple(calls), tuple(methods), tuple(parameters), tuple(callbacks))
+                func = self._call_read(line, *event[2:], calls, methods, parameters, callbacks)
+                if func is not None:
+                    callees[event[1].id] = func
+        return _Read(imports, tuple(uses), tuple(calls), tuple(methods), tuple(parameters), tuple(callbacks), callees)
 
     def _call_read(self, line: int, callee: Any, values: tuple[Any, ...], types: tuple[Any, ...], at: _At,
                    calls: list[Call], methods: list[MethodCall], parameters: list[ParameterCall],
-                   callbacks: list[Callback]) -> None:
+                   callbacks: list[Callback]) -> tuple[str, ...] | None:
         """Reads one call: a Call when an import binds its callee, else a method call of a member, a parameter call
-        of a parameter's member, or a callback of a parameter called by its bare name."""
+        of a parameter's member, or a callback of a parameter called by its bare name; gives what an import binds its
+        callee to (None: no import)."""
         chain = at.chain
         func = self._ref(callee, chain)
         unpacked = any(value.type == "spread_element" for value in values)
@@ -975,6 +1015,7 @@ class _Reading:
             if scope is not None:
                 name = self._text(callee)
                 callbacks.append(Callback(line, scope.owner, name, False, name in scope.callables))
+        return func
 
     def _ref(self, node: Any, chain: tuple[_Scope, ...], space: int = _VALUE) -> tuple[str, ...] | None:
         """The path a name, or a chain of members on one, reaches through an import, else None."""
@@ -1172,8 +1213,9 @@ class _Declaring:
     the file once the walk has bound every name it binds."""
 
     def __init__(self, source: _Text, module: _Scope, predefined: frozenset[str], immutable: tuple[RecordMark, ...],
-                 interface: tuple[InterfaceMark, ...]):
+                 interface: tuple[InterfaceMark, ...], reached: dict[int, tuple[str, ...]] | None = None):
         self.source, self.module, self.predefined = source, module, predefined
+        self.reached = reached or {}
         self.immutable, self.interface = immutable, interface
         self.errors = frozenset(name for name in _ERRORS if name not in module.spaces[_VALUE]
                                 and name not in module.spaces[_TYPE])
@@ -1203,7 +1245,7 @@ class _Declaring:
             public = outer.type == "export_statement" or name in exported
             kind = node.type
             if kind in _TOP_FUNCTIONS:
-                self.functions.append(Function(self._line(node), name, public=public))
+                self.functions.append(self._function(self._line(node), name, [item[1] for item in group], public=public))
                 self.pieces.append(Piece(FUNCTION, name, self._line(outer), self._last(group[-1][0])))
                 if node.child_by_field_name("name") is not None:
                     self.candidates.append((name, len(group)))
@@ -1234,7 +1276,8 @@ class _Declaring:
             pattern, value = declarator.child_by_field_name("name"), declarator.child_by_field_name("value")
             if lexical and pattern.type == "identifier" and value is not None and value.type in _EXPRESSIONS:
                 name = self._text(pattern)
-                self.functions.append(Function(self._line(declarator), name, public=written or name in exported))
+                self.functions.append(self._function(self._line(declarator), name, [value],
+                                                     public=written or name in exported))
                 self.pieces.append(Piece(FUNCTION, name, self._line(outer), self._last(outer)))
                 self.candidates.append((name, 1))
                 continue
@@ -1321,13 +1364,13 @@ class _Declaring:
         the properties of an interface or object type whose type is a function type; each method a function of the
         class, and a piece from its first decorator."""
         found: list[Method] = []
-        starts: dict[int, Any] = {}
-        decorator = None
+        decorators: dict[int, list[Any]] = {}
+        pending: list[Any] = []
         for member in members:
             if member.type == "decorator":
-                decorator = decorator or member
+                pending.append(member)
                 continue
-            starts[member.id], decorator = decorator or member, None
+            decorators[member.id], pending = pending, []
         for group in _overloads([(member, member) for member in members if member.type != "decorator"], self.source):
             first, last = group[0][1], group[-1][1]
             if first.type in _METHODS:
@@ -1336,8 +1379,10 @@ class _Declaring:
                                                                          self.source)))
                 hidden = first.child_by_field_name("name").type == "private_property_identifier" or any(
                     child.type == "accessibility_modifier" and self._text(child) in _HIDDEN for child in first.children)
-                self.functions.append(Function(self._line(first), name, owner=owner, public=not hidden))
-                self.pieces.append(Piece(METHOD, name, self._line(starts[first.id]), self._last(last), owner))
+                self.functions.append(self._function(self._line(first), name, [item[1] for item in group], owner,
+                                                     not hidden, decorators[first.id]))
+                start = (decorators[first.id] or [first])[0]
+                self.pieces.append(Piece(METHOD, name, self._line(start), self._last(last), owner))
             elif first.type == "property_signature":
                 typed = first.child_by_field_name("type")
                 kind = next((child for child in typed.named_children if child.type != "comment"), None) if typed else None
@@ -1345,6 +1390,27 @@ class _Declaring:
                     found.append(Method(self._line(first), self._text(first.child_by_field_name("name")),
                                         _annotation(kind.child_by_field_name("return_type"), self.source)))
         return tuple(found)
+
+    def _function(self, line: int, name: str, written: list[Any], owner: str = "", public: bool = True,
+                  decorators: list[Any] | None = None) -> Function:
+        """A function from the declarations that write it, overloads first and the one with its body last, a method
+        when it has an owner, with the decorators written before it."""
+        decorators = decorators or []
+        last, source = written[-1], self.source
+        receiver = bool(owner) and not _keyword(last, "static")
+        parameters, star = _parameters(last, source, receiver)
+        signature = Signature(tuple(parameter.name for parameter in (parameters[:-1] if star else parameters)), star=star)
+        body = last.child_by_field_name("body")
+        read = _Body(source, self.reached).read(body)
+        returns = last.child_by_field_name("return_type")
+        sole_call = _sole_call(body, source)
+        named = _named([node for declared in (*decorators, *written) for node in _nodes(declared)], source)
+        return Function(line, name, (), read.mentions, read.blocks, read.asserts, owner, read.statements,
+                        _shape(last, body, signature, read, source), bool(decorators), signature, sole_call,
+                        frozenset(_written(node, source) for node in (_nodes(returns) if returns is not None else ())
+                                  if node.type in ("identifier", "type_identifier")),
+                        read.inert, _forwards(bool(decorators), signature, sole_call) if owner else "", named,
+                        read.expressions, public, tuple(parameters), _annotation(returns, source) or "")
 
     def _properties(self, members: list[Any]) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], list[Any]]:
         """The fields of a body and their annotations, in order (no static one, and none with no annotation); its
@@ -1457,7 +1523,7 @@ def _annotation(node: Any | None, source: _Text) -> str | None:
     if node is None:
         return None
     written = _written(node, source)
-    return written[1:].strip() if node.type == "type_annotation" else written
+    return written[1:].strip() if node.type.endswith("_annotation") and written.startswith(":") else written
 
 
 def _property(parameter: Any) -> bool:
@@ -1482,3 +1548,238 @@ def _this_assigned(method: Any, source: _Text) -> list[str]:
         if node.type not in _THIS and node.type not in ("method_definition", "class", "class_declaration"):
             stack.extend(reversed(node.named_children))
     return found
+
+
+_STATEMENTS = frozenset({"expression_statement", "return_statement", "if_statement", "for_statement", "for_in_statement",
+                         "while_statement", "do_statement", "switch_statement", "try_statement", "break_statement",
+                         "continue_statement", "throw_statement", "empty_statement", "lexical_declaration",
+                         "variable_declaration", "function_declaration", "generator_function_declaration",
+                         "function_signature", "class_declaration", "abstract_class_declaration", "labeled_statement",
+                         "debugger_statement", "with_statement", "interface_declaration", "type_alias_declaration",
+                         "enum_declaration", "ambient_declaration"})
+"""The statements a body is counted in; a block in braces is none, as its statements are counted."""
+_OPENS = {"if_statement": "if", "switch_statement": "switch", "try_statement": "try", "for_statement": "for",
+          "for_in_statement": "for", "while_statement": "while", "do_statement": "do"}
+"""Each statement that opens a block, by the keyword the data file's branching names it with (for-in and for-of are
+for)."""
+_CHOICES = {"ternary_expression": "?"}
+"""Each expression that chooses between values, by what the data file's branching_expressions records it as."""
+_ASSERT = "node:assert"
+"""The first step of what node:assert and node:assert/strict export, whose calls are a function's asserts."""
+_UNANNOTATED = frozenset({"comment", "type_annotation", "opting_type_annotation", "omitting_type_annotation",
+                          "adding_type_annotation", "asserts_annotation", "type_predicate_annotation",
+                          "type_parameters"})
+"""The nodes a shape leaves out: comments, type annotations and the type parameters a function declares."""
+_PUNCTUATION = frozenset({";", ","})
+"""The tokens a shape leaves out, which an automatic semicolon or a trailing comma makes optional."""
+_SHAPE = "typescript:"
+"""What every shape of this reader starts with, so that none equals the fingerprint of another language's reader."""
+
+
+@dataclass(frozen=True)
+class _Bodied:
+    """What a function's body holds: how many statements, nested ones included, how many of them are inert, each
+    that opens a block and each choice, by line and keyword, every name it uses, and whether it asserts."""
+    statements: int
+    inert: int
+    blocks: tuple[tuple[int, str], ...]
+    expressions: tuple[tuple[int, str], ...]
+    mentions: frozenset[str]
+    asserts: bool
+
+
+class _Body:
+    """The reading of one function's body, every node of it in the order of the text, nested functions included."""
+
+    def __init__(self, source: _Text, reached: dict[int, tuple[str, ...]]):
+        self.source, self.reached = source, reached
+
+    def read(self, body: Any | None) -> _Bodied:
+        """The body read: a block by its statements, an arrow's expression body as one statement."""
+        if body is None:
+            return _Bodied(0, 0, (), (), frozenset(), False)
+        statements = 0 if body.type == "statement_block" else 1
+        inert, head = set(_directives(body)), set()
+        blocks: list[tuple[int, str]] = []
+        choices: list[tuple[int, str]] = []
+        mentions: set[str] = set()
+        asserts = False
+        for node in _nodes(body):
+            kind, line = node.type, self.source.place(node.start_byte)[0]
+            if kind in _STATEMENTS and node.id not in head:
+                statements += 1
+                if kind == "empty_statement":
+                    inert.add(node.id)
+            if kind in _FUNCTIONS:
+                inert.update(_directives(node.child_by_field_name("body")))
+            elif kind == "for_statement":
+                head.update(child.id for name in ("initializer", "condition")
+                            for child in node.children_by_field_name(name))
+            elif kind in ("identifier", "type_identifier", "shorthand_property_identifier"):
+                mentions.add(_written(node, self.source))
+            elif kind == "member_expression":
+                mentions.add(_written(node.child_by_field_name("property"), self.source))
+            elif kind == "call_expression":
+                asserts = asserts or self.reached.get(node.id, ())[:1] == (_ASSERT,)
+            if kind in _OPENS:
+                blocks.append((line, _OPENS[kind]))
+            elif kind in _CHOICES:
+                choices.append((line, _CHOICES[kind]))
+        return _Bodied(statements, len(inert), tuple(sorted(blocks)), tuple(sorted(choices)), frozenset(mentions),
+                       asserts)
+
+
+def _directives(body: Any | None) -> list[int]:
+    """The statements of a function's directive prologue (`"use strict";`): the expression statements of a string
+    its body opens with."""
+    found: list[int] = []
+    for statement in body.named_children if body is not None and body.type == "statement_block" else ():
+        if statement.type == "comment":
+            continue
+        values = [child for child in statement.named_children if child.type != "comment"]
+        if statement.type != "expression_statement" or len(values) != 1 or values[0].type != "string":
+            break
+        found.append(statement.id)
+    return found
+
+
+def _parameters(node: Any, source: _Text, receiver: bool) -> tuple[list[Parameter], str]:
+    """Each parameter of a function in order, `this` first for a method's receiver and a `this:` pseudo-parameter
+    dropped, the name as written (a destructuring by its text, a rest parameter without its `...`), its annotation as
+    written and whether it is optional or has a default; and the name of its rest parameter ("" for none)."""
+    found = [Parameter("this")] if receiver else []
+    single = node.child_by_field_name("parameter")
+    if single is not None:
+        return [*found, Parameter(_written(single, source))], ""
+    written = node.child_by_field_name("parameters")
+    star = ""
+    for parameter in written.named_children if written is not None else ():
+        pattern = parameter.child_by_field_name("pattern") if parameter.type in _PARAMETERS else None
+        if pattern is None or pattern.type == "this":
+            continue
+        annotation = _annotation(parameter.child_by_field_name("type"), source) or ""
+        if pattern.type == "rest_pattern":
+            star = _written(pattern, source).removeprefix("...").strip()
+            found.append(Parameter(star, annotation))
+            continue
+        defaulted = parameter.type == "optional_parameter" or parameter.child_by_field_name("value") is not None
+        found.append(Parameter(_written(pattern, source), annotation, defaulted))
+    return found, star
+
+
+def _sole_call(body: Any | None, source: _Text) -> SoleCall | None:
+    """The one call a body returns or makes, its directives aside, perhaps awaited, or the one an arrow's expression
+    body is (see SoleCall); TypeScript passes no argument by keyword."""
+    if body is None:
+        return None
+    returned, value = True, body
+    if body.type == "statement_block":
+        directives = set(_directives(body))
+        statements = [child for child in body.named_children if child.type != "comment" and child.id not in directives]
+        if len(statements) != 1 or statements[0].type not in ("return_statement", "expression_statement"):
+            return None
+        returned = statements[0].type == "return_statement"
+        value = next((child for child in statements[0].named_children if child.type != "comment"), None)
+    then: list[str] = []
+    while returned and value is not None and value.type == "member_expression":
+        then.insert(0, _written(value.child_by_field_name("property"), source))
+        value = value.child_by_field_name("object")
+    for wrapper in ("parenthesized_expression", "await_expression", "parenthesized_expression"):
+        if value is not None and value.type == wrapper:
+            value = value.named_children[0]
+    if value is None or value.type != "call_expression":
+        return None
+    names: list[str] = []
+    chain = value.child_by_field_name("function")
+    while chain.type in ("member_expression", "non_null_expression"):
+        if chain.type == "member_expression":
+            names.insert(0, _written(chain.child_by_field_name("property"), source))
+            chain = chain.child_by_field_name("object")
+        else:
+            chain = chain.named_children[0]
+    callee = (_written(chain, source), *names) if chain.type in ("identifier", "this") else ()
+    arguments = value.child_by_field_name("arguments")
+    args = tuple(_passed(argument, source) for argument in (arguments.named_children if arguments is not None else ())
+                 if argument.type != "comment")
+    return SoleCall(callee, args, (), tuple(then))
+
+
+def _passed(argument: Any, source: _Text) -> str:
+    """An argument as the bare name it passes, `...` before a spread one, "" for any other expression."""
+    if argument.type == "identifier":
+        return _written(argument, source)
+    spread = argument.named_children[0] if argument.type == "spread_element" and argument.named_children else None
+    return f"...{_written(spread, source)}" if spread is not None and spread.type == "identifier" else ""
+
+
+def _forwards(decorated: bool, signature: Signature, call: SoleCall | None) -> str:
+    """The dotted callee a method with no decorator passes each of its parameters straight on to (a rest one as
+    `...args`), on a chain of at least two members of `this`; "" for a method that does more, or a static one."""
+    if decorated or call is None or signature.positional[:1] != ("this",):
+        return ""
+    if call.callee[:1] != ("this",) or len(call.callee) < 3:
+        return ""
+    others = signature.positional[1:]
+    spread = f"...{signature.star}" if signature.star else ""
+    if not all((spread and arg == spread) or (arg and not arg.startswith("...") and arg in others) for arg in call.args):
+        return ""
+    return ".".join(call.callee) if sorted(call.args) == sorted([*others, *([spread] if spread else [])]) else ""
+
+
+def _shape(node: Any, body: Any | None, signature: Signature, read: _Bodied, source: _Text) -> str:
+    """The function's fingerprint (see the module's docstring), "" when its body has no real statement."""
+    if body is None or read.statements == read.inert:
+        return ""
+    numbered: dict[str, str] = {}
+    binders = [name for parameter in _patterns(node) for name in _names(parameter)]
+    for inner in _nodes(body):
+        binders += [name for pattern in _binding(inner) for name in _names(pattern)]
+    for name in binders:
+        numbered.setdefault(_written(name, source), f"_{len(numbered)}")
+    tokens: list[str] = [str(_keyword(node, "async")), str(_keyword(node, "*")), str(len(signature.positional)),
+                         str(bool(signature.star))]
+    stack = [body]
+    while stack:
+        inner = stack.pop()
+        if inner.type == "string" or not inner.child_count:
+            text = _written(inner, source)
+            if inner.type == "string":
+                tokens.append(f"string:{text[1:-1]}")
+            elif inner.is_named:
+                tokens.append(f"{inner.type}:{numbered.get(text, text) if inner.type == 'identifier' else text}")
+            else:
+                tokens.append(inner.type)
+            continue
+        kept = [child for child in inner.children if child.type not in _UNANNOTATED
+                and (child.is_named or child.type not in _PUNCTUATION)]
+        tokens.append(f"{inner.type}/{len(kept)}")
+        stack.extend(reversed(kept))
+    return _SHAPE + hashlib.sha1(json.dumps(tokens).encode()).hexdigest()
+
+
+def _patterns(node: Any) -> list[Any]:
+    """The patterns a function's own parameters bind, in order."""
+    single = node.child_by_field_name("parameter")
+    if single is not None:
+        return [single]
+    written = node.child_by_field_name("parameters")
+    return [parameter.child_by_field_name("pattern") for parameter in (written.named_children if written else ())
+            if parameter.type in _PARAMETERS and parameter.child_by_field_name("pattern") is not None]
+
+
+def _binding(node: Any) -> list[Any]:
+    """The patterns a node of a body binds names by: a declaration's name, a nested function's parameters, a catch
+    clause's parameter, a for-in or for-of head, and what an assignment rebinds."""
+    kind, field = node.type, node.child_by_field_name
+    if kind == "variable_declarator" or kind in _DECLARED or kind in _CLASS_DECLARATIONS or kind in _EXPRESSIONS:
+        found = [field("name")] if field("name") is not None else []
+        return found + (_patterns(node) if kind in _FUNCTIONS else [])
+    if kind in _FUNCTIONS:
+        return _patterns(node)
+    if kind == "catch_clause":
+        return [field("parameter")] if field("parameter") is not None else []
+    if kind == "for_in_statement":
+        return [field("left")]
+    if kind in ("assignment_expression", "augmented_assignment_expression"):
+        return [field("left")]
+    return []
