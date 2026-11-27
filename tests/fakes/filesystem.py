@@ -20,9 +20,9 @@ class FakeSourceTree:
     file, by its path; what a text that is in no file parses to, by the text; and the links, each path that is one with
     the path it points to, given in full. It records the standard modules each read and each parse is handed
     (handed), the prefix of private names each is handed (prefixes), the pattern of a special name each is handed
-    (specials), the forms that declare a test and the globals each read is handed (forms, bound), and the endings
-    each listing is handed (listed), in call order; the imports it returns are those the
-    test built."""
+    (specials), the language by name and the predefined names each is handed (languages, predefined), the forms that
+    declare a test and the globals each read is handed (forms, bound), and the endings each listing is handed (listed),
+    in call order; the imports it returns are those the test built."""
 
     def __init__(self, root: Path, files: dict[str, list[Import] | SourceFile],
                  more: dict[Path, dict[str, list[Import] | SourceFile]] | None = None,
@@ -32,6 +32,8 @@ class FakeSourceTree:
         self._texts, self._parsed, self._links = dict(texts or {}), dict(parsed or {}), dict(links or {})
         self.handed: list[frozenset[str]] = []
         self.prefixes: list[str] = []
+        self.languages: list[str] = []
+        self.predefined: list[frozenset[str]] = []
         self.specials: list[str] = []
         self.listed: list[tuple[str, ...]] = []
         self.forms: list[tuple[TestForm, ...]] = []
@@ -47,7 +49,10 @@ class FakeSourceTree:
     def read(self, root: Path, paths: list[tuple[str, ...]], tables: tuple[TableForm, ...] = (),
              immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = (), *,
              standard: frozenset[str], private: str, special: str, declared: tuple[TestForm, ...] = (),
-             globals: tuple[tuple[str, ...], ...] = ()) -> list[SourceFile]:
+             globals: tuple[tuple[str, ...], ...] = (), language: str = "",
+             predefined: frozenset[str] = frozenset()) -> list[SourceFile]:
+        self.languages.append(language)
+        self.predefined.append(predefined)
         self.handed.append(standard)
         self.prefixes.append(private)
         self.specials.append(special)
@@ -71,7 +76,10 @@ class FakeSourceTree:
         return whole
 
     def parsed(self, text: str, standard: frozenset[str], *, private: str, special: str,
-               immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = ()) -> SourceFile:
+               immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = (), language: str = "",
+               predefined: frozenset[str] = frozenset()) -> SourceFile:
+        self.languages.append(language)
+        self.predefined.append(predefined)
         self.handed.append(standard)
         self.prefixes.append(private)
         self.specials.append(special)

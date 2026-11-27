@@ -5,6 +5,12 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The reader of a profile's language is handed the language's name and the names it binds without an import (from its
+  data file's `standard.builtins`, or the interpreter), so that a language whose reader cannot ask its own runtime
+  reads them too. Python's reader reads its own, and nothing it finds changes.
+
 ## [0.4.0] - 2026-11-26
 
 ### Breaking changes

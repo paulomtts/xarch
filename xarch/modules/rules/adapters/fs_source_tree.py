@@ -223,9 +223,11 @@ class FsSourceTree:
     def read(self, root: Path, paths: list[tuple[str, ...]], tables: tuple[TableForm, ...] = (),
              immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = (), *,
              standard: frozenset[str], private: str, special: str, declared: tuple[TestForm, ...] = (),
-             globals: tuple[tuple[str, ...], ...] = ()) -> list[SourceFile]:
+             globals: tuple[tuple[str, ...], ...] = (), language: str = "",
+             predefined: frozenset[str] = frozenset()) -> list[SourceFile]:
         """Each file below root, read as UTF-8 and parsed; one that is not UTF-8, or cannot be read, holds why as its
-        error, as one that does not parse does."""
+        error, as one that does not parse does. It reads one language, and knows the names it binds from the
+        interpreter: it reads neither `language` nor `predefined`."""
         handed = (tables, immutable, interface, tuple(sorted(standard)), private, special, declared, globals)
         store = self._store(root, handed)
         kept = self._kept(store)
@@ -300,7 +302,8 @@ class FsSourceTree:
         return self._fs.read_text(path) if self._fs.is_file(path) else None
 
     def parsed(self, text: str, standard: frozenset[str], *, private: str, special: str,
-               immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = ()) -> SourceFile:
+               immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = (), language: str = "",
+               predefined: frozenset[str] = frozenset()) -> SourceFile:
         return _parsed("", (), text, (), immutable, interface, standard, private, special)
 
     def resolved(self, folder: Path, path: Path) -> Path:

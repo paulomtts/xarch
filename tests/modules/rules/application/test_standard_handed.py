@@ -71,6 +71,6 @@ def test_the_examples_of_a_profile_s_own_checks_and_evals_are_read_with_them():
 def test_a_text_read_for_spec_hands_none_since_no_profile_says_them():
     found = tree()
     reader = ReaderController(SourceReadService(found))
-    reader.imports("nothing")
-    reader.comments("nothing")
+    reader.imports("nothing", "pascal")
+    reader.comments("nothing", "pascal")
     assert found.handed == [frozenset(), frozenset()]

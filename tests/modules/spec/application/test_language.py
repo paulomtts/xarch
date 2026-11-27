@@ -33,14 +33,14 @@ def test_a_profile_without_a_language_has_the_first_language_by_name_as_the_chec
     assert view(BASE, {"python": PYTHON, "pascal": PASCAL}) == CheckedLanguage(
         "Pascal", (".pas",), ("unit.pas",), (InterfaceMark(("sys", "Contract")),), (("sys", "load"),), names=r"\w+",
         package=r"\w+", member=".",
-        standard_modules=frozenset({"strutils"}))
+        standard_modules=frozenset({"strutils"}), name="pascal", predefined=frozenset({"writeln"}))
 
 
 def test_a_profile_names_its_language_and_the_skeleton_says_the_file_that_stands_for_a_folder():
     spec, _ = spec_controller({"base": BASE | {"language": "python"}}, languages={"python": PYTHON, "pascal": PASCAL}, runtime=RUNTIME)
     assert spec.profile("base").language == CheckedLanguage(
         "Python", (".py",), ("__init__.py",), (InterfaceMark(("typing", "Protocol")),), (), names=r"\w+", package=r"\w+",
-        member=".", standard_modules=frozenset({"strutils"}))
+        member=".", standard_modules=frozenset({"strutils"}), name="python", predefined=frozenset({"writeln"}))
     assert spec.skeleton("base").package_file == "__init__.py"
 
 
@@ -57,11 +57,19 @@ def test_the_standard_library_and_the_builtins_a_profile_is_checked_against_come
     pytest.param({}, CheckedLanguage(), id="with no language to choose from, the language is said by nothing"),
     pytest.param({"python": PYTHON}, CheckedLanguage("Python", (".py",), ("__init__.py",), (InterfaceMark(("typing", "Protocol")),),
                                                      names=r"\w+", package=r"\w+", member=".",
-                                                     standard_modules=frozenset({"strutils"})),
+                                                     standard_modules=frozenset({"strutils"}), name="python",
+                                                     predefined=frozenset({"writeln"})),
                  id="with one, it is that one"),
 ])
 def test_xarch_with_no_language_to_choose_from_or_one_reads_the_profile_all_the_same(languages, language):
     assert view(BASE, languages) == language
+
+
+def test_the_checks_read_the_language_s_name_and_the_names_it_binds_without_an_import():
+    named = BASE | {"language": "pascal"}
+    found = view(named, {"pascal": PASCAL})
+    assert (found.name, found.predefined) == ("pascal", frozenset({"writeln"}))
+    assert view(named, {"pascal": LISTED}).predefined == frozenset({"fetch"})
 
 
 def test_the_skeleton_names_the_language_and_the_words_the_runtime_reserves():

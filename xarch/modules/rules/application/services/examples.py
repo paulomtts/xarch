@@ -65,4 +65,5 @@ class ExamplesService:
         private and special names, and its marks of an immutable record and of an interface."""
         language = profile.language
         return self._tree.parsed(code, language.standard_modules, private=language.private, special=language.special,
-                                 immutable=language.immutable, interface=language.interface)
+                                 immutable=language.immutable, interface=language.interface,
+                                 language=language.name, predefined=language.predefined)

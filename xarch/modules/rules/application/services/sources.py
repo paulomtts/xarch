@@ -50,7 +50,8 @@ class SourcesService:
         if target is None:
             return SourceRead(found.shown, LINKED_OUT)
         read = self._tree.read(app, [found.steps], standard=profile.language.standard_modules,
-                               private=profile.language.private, special=profile.language.special)[0]
+                               private=profile.language.private, special=profile.language.special,
+                               language=profile.language.name, predefined=profile.language.predefined)[0]
         unreadable = read.error is not None and read.error.unreadable
         text = "" if unreadable else self._tree.text(found.path) or ""
         return SourceRead(found.shown, place.lies, place.part, text, read.imports, read.error, read.pieces,
