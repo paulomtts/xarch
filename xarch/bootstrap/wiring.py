@@ -27,7 +27,7 @@ from xarch.modules.rules.adapters.fs_baseline import FsBaselines
 from xarch.modules.rules.adapters.fs_source_tree import FsSourceTree
 from xarch.modules.rules.adapters.layout_structure import LayoutStructure
 from xarch.modules.rules.adapters.read_cache import ReadCache
-from xarch.modules.rules.adapters.source_trees import SourceTrees
+from xarch.modules.rules.adapters.source_trees import LanguageReader, SourceTrees
 from xarch.modules.rules.adapters.spec_check_format import SpecCheckFormat
 from xarch.modules.rules.adapters.spec_profile import SpecProfiles
 from xarch.modules.rules.adapters.tree_sitter_source_tree import TreeSitterSourceTree
@@ -70,7 +70,7 @@ from xarch.platform.yaml_writer import YamlWriter
 BUNDLED = PackageData("xarch", "architectures")
 """Where the bundled profiles, their files and the testing presets ship."""
 
-READERS = (FsSourceTree, TreeSitterSourceTree)
+READERS: tuple[type[LanguageReader], ...] = (FsSourceTree, TreeSitterSourceTree)
 """The readers of the checked source, one per language xarch reads, each naming that language in its own LANGUAGE. A
 profile's language chooses among them; a second language needs only its reader in this tuple."""
 RUNTIME = InterpreterRuntime

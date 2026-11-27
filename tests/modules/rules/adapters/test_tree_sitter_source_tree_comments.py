@@ -22,7 +22,7 @@ def test_each_comment_is_read_with_its_marker_and_where_it_lies(tmp_path, text, 
 @pytest.mark.parametrize("text, comment", [
     pytest.param('const s = "é"; // x\n', Comment(1, "// x", 15, 19, 0, "//", False), id="characters, not bytes"),
     pytest.param("x;\r\n// a\r\n", Comment(2, "// a", 0, 4, 0, "//", False), id="CRLF line endings"),
-    pytest.param("﻿const a = 1; // x\n", Comment(1, "// x", 13, 17, 0, "//", False), id="a byte-order mark"),
+    pytest.param("\ufeffconst a = 1; // x\n", Comment(1, "// x", 13, 17, 0, "//", False), id="a byte-order mark"),
 ])
 def test_columns_are_characters_and_lines_are_the_editor_s(tmp_path, text, comment):
     assert read_ts(tmp_path, {"src/a.ts": text.encode("utf-8")}, "a.ts").comments == (comment,)

@@ -58,4 +58,5 @@ def test_without_the_extra_a_check_is_refused_in_one_line_saying_how_to_install_
     result = checked(tmp_path, monkeypatch, (FsSourceTree, WithoutExtra))
     assert (result.exit_code, result.output) == (2, (
         "error: the profile's language, typescript, needs its reader, which is not installed: install xarch with the "
-        "extra, `uv tool install 'xarch[typescript]'` or `pip install 'xarch[typescript]'`\n"))
+        "extra, `uv tool install 'xarch[typescript] @ git+https://github.com/paulomtts/xarch'` or "
+        "`pip install 'xarch[typescript] @ git+https://github.com/paulomtts/xarch'`\n"))

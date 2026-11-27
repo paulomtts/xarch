@@ -13,6 +13,7 @@ import yaml
 
 from xarch.modules.rules.adapters.fs_source_tree import FsSourceTree
 from xarch.modules.rules.adapters.read_cache import ReadCache
+from xarch.modules.rules.adapters.source_trees import SourceTrees
 from xarch.modules.rules.domain.parsed import Class, SourceFile
 from xarch.platform.filesystem import FileSystem
 
@@ -29,7 +30,7 @@ READS = ReadCache(FileSystem())
 def read(root: Path) -> list[SourceFile]:
     """Every file below root that parses, read as `check` reads it."""
     tree = FsSourceTree(FileSystem(), READS)
-    return [file for file in tree.read(root, tree.paths(root, (".py",)), standard=frozenset(), private=PRIVATE,
+    return [file for file in tree.read(root, SourceTrees(FileSystem(), {}).paths(root, (".py",)), standard=frozenset(), private=PRIVATE,
                                        special=SPECIAL) if file.error is None]
 
 

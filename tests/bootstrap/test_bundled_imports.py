@@ -50,7 +50,9 @@ WHERE = {
     "kernel-logic": ("`kernel/logic/`, `kernel/`, `profile_values/`", []),
     "kernel": ("`kernel/`", []),
 }
-"""What `where` said of each part before the change: may_import_text and libraries."""
+"""What `where` said of each part before the change: may_import_text and libraries; the libraries of xarch's own
+parts follow its architecture.yaml, so the adapters' list holds the TypeScript reader's tree_sitter and
+tree_sitter_typescript too."""
 RULES = {
     ("cli", "may"): (12, "d1f8b82a5aad14d4"), ("cli", "must"): (1, "cb8bbbfa024c046c"),
     ("cli", "libraries"): (24, "ae1fba4a77503d1a"),
@@ -65,7 +67,8 @@ order in 0.3.0 (`contract` after `adapters`, `kernel` before `kernel-logic`): th
 same as before, and only their order, so only their digests, moved. In 0.3.0 the places of `must` are written as
 references (`parts.<part>`), which moved only that digest. The rules of `may` then gained a `per_line` line in each
 saying (one finding per import line), and nothing else: with those lines left out, each digest of `may` is the
-one it was before."""
+one it was before. The libraries of xarch's own profile follow its architecture.yaml: the adapters' list gained
+tree_sitter and tree_sitter_typescript with the TypeScript reader, which moved that digest alone."""
 TIER_KEYS = {"types_only": "tiers.imports.types_only", "must": "tiers.imports.must",
              "also": "tiers.imports.also", "tiers": "tiers"}
 """The address `profile explain` is asked for each key of a tier's group that rules are keyed by, and for `tiers`,

@@ -1,7 +1,8 @@
 """What the readers share of keeping the files they read: the file of a cache that keeps them, named by the reader's
 language as well as by the root and how it reads, so that two readers never read back each other's entries; the
 digest of a reader's own code; what a store keeps and how it is written; how a file is read as text, with the error
-that holds why when it cannot be; and whether a kept entry still stands for the file."""
+that holds why when it cannot be; whether a kept entry still stands for the file; and the read of files that ties
+these together, each reader handing it only how it parses a text."""
 import hashlib
 import pickle
 from collections.abc import Callable
@@ -11,6 +12,17 @@ from xarch.kernel.source import Unparsable
 from xarch.modules.rules.domain.parsed import SourceFile
 from xarch.platform.filesystem import FileSystem
 
+Looked = tuple[tuple[tuple[str, ...], bool], ...]
+"""What a parse looked up on disk below the root: each place, by its steps, and whether a file or a folder was there."""
+Parse = Callable[[str, tuple[str, ...], str], tuple[SourceFile, Looked]]
+"""How a reader parses a file's text: given how the file is shown, its path below the root and its text, the file
+read and what it looked up on disk."""
+
+
+def _nowhere(steps: tuple[str, ...]) -> bool:
+    """Whether a place is there, for a reader that looks nothing up: never asked, since its entries hold no place."""
+    return False
+
 
 class ReadCache:
     """The cache folder a reader keeps the files it reads in, and the reader's own code its entries are keyed by; a
@@ -18,6 +30,33 @@ class ReadCache:
 
     def __init__(self, fs: FileSystem, cache: Path | None = None, code: Path | None = None):
         self._fs, self._cache, self._code = fs, cache, code
+
+    def read(self, language: str, root: Path, paths: list[tuple[str, ...]], handed: tuple, version: str, parse: Parse,
+             exists: Callable[[tuple[str, ...]], bool] = _nowhere) -> list[SourceFile]:
+        """Each file at paths below root, read as text and parsed by parse, in order; one that is not UTF-8, or
+        cannot be read, as a file holding why. The entries are kept in the store of the language, root and handed,
+        written by that version of the reader's code: a file whose kept entry is fresh, by its text and by what exists
+        says of each place its parse looked up, is not parsed again, and the store is written only when what it keeps
+        changed."""
+        store = self.store_of(language, root, handed)
+        stored = self.kept(store, version)
+        fresh: dict[tuple[str, ...], tuple[str, Looked, SourceFile]] = {}
+        found: list[SourceFile] = []
+        for path in paths:
+            text = self.read_text(root, path)
+            if isinstance(text, SourceFile):
+                found.append(text)
+                continue
+            entry = stored.get(path)
+            if self.entry_is_fresh(entry, text, exists):
+                fresh[path] = entry
+            else:
+                read, looked = parse(self.name_of(root, path), path, text)
+                fresh[path] = (self.text_digest(text), looked, read)
+            found.append(fresh[path][2])
+        if store is not None and fresh != stored:
+            self.keep(store, version, fresh)
+        return found
 
     def store_of(self, language: str, root: Path, handed: tuple) -> Path | None:
         """The file of the cache that keeps the files of that language read below root the way handed says, or None

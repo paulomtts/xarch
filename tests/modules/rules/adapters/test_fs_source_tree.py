@@ -10,6 +10,7 @@ import yaml
 from xarch.kernel.source import Import, Unparsable
 from xarch.modules.rules.adapters.fs_source_tree import FsSourceTree
 from xarch.modules.rules.adapters.read_cache import ReadCache
+from xarch.modules.rules.adapters.source_trees import SourceTrees
 from xarch.modules.rules.contract import Piece
 from xarch.modules.rules.domain.parsed import (
     Call,
@@ -583,21 +584,6 @@ def test_a_class_lists_the_attributes_its_body_and_its_methods_assign(tmp_path):
     assert parsed(tmp_path, text).classes[0].attributes == ("size", "name", "items", "seen")
 
 
-def test_a_file_or_a_folder_exists_and_a_path_that_is_not_there_does_not(tmp_path):
-    (tmp_path / "a").mkdir()
-    (tmp_path / "a" / "x.py").write_text("")
-    tree = FsSourceTree(FileSystem(), READS)
-    assert tree.existing([tmp_path / "a", tmp_path / "a" / "x.py", tmp_path / "b"]) == {tmp_path / "a",
-                                                                                         tmp_path / "a" / "x.py"}
-
-
-def test_a_root_that_is_no_folder_is_absent_in_the_order_given(tmp_path):
-    (tmp_path / "a").mkdir()
-    (tmp_path / "f.py").write_text("")
-    tree = FsSourceTree(FileSystem(), READS)
-    assert tree.absent([tmp_path / "f.py", tmp_path / "a", tmp_path / "b"]) == [tmp_path / "f.py", tmp_path / "b"]
-
-
 @pytest.mark.parametrize("text, calls", [
     pytest.param("X = 1\nfrom app import X\nX()\n", [], id="an assignment then an import of the name"),
     pytest.param("from app import X\nX = 1\nX()\n", [], id="an import then an assignment of the name"),
@@ -751,19 +737,6 @@ def test_the_names_a_file_defines_as_functions_at_module_level_are_listed(tmp_pa
     assert parsed(tmp_path, text).module_functions == found
 
 
-@pytest.mark.parametrize("make, listed", [
-    pytest.param(lambda root: (root / "a.py").write_text(""), [("a.py",)], id="a file ending in .py is listed"),
-    pytest.param(lambda root: (root / "__main__.py").mkdir(), [], id="a folder whose name ends in .py is not a source file"),
-    pytest.param(lambda root: (root / "pkg" / "x.py").mkdir(parents=True), [],
-                 id="nor is one below a folder, and its folder is not read as a file either"),
-    pytest.param(lambda root: (root / "gone.py").symlink_to(root / "nowhere"), [],
-                 id="a link that points at nothing is not a source file"),
-])
-def test_only_files_are_listed_as_source(tmp_path, make, listed):
-    make(tmp_path)
-    assert FsSourceTree(FileSystem(), READS).paths(tmp_path, (".py",)) == listed
-
-
 def functions_of(tmp_path: Path, text: str):
     return {f.name: f for f in parsed(tmp_path, text).functions}
 
@@ -777,19 +750,6 @@ def test_a_function_counts_its_real_statements_nested_ones_too_and_not_a_docstri
     assert (found["a"].inert, found["b"].inert, found["c"].inert) == (1, 2, 1)
     assert (found["b"].shape, found["c"].shape) == ("", "")
     assert (found["a"].owner, found["m"].owner) == ("", "K")
-
-
-def test_the_files_listed_are_those_whose_name_ends_in_the_extension_given(tmp_path):
-    (tmp_path / "a.py").write_text("")
-    (tmp_path / "b.pas").write_text("")
-    assert FsSourceTree(FileSystem(), READS).paths(tmp_path, (".pas",)) == [("b.pas",)]
-
-
-def test_the_files_listed_are_those_whose_name_ends_in_one_of_the_endings_given_each_once(tmp_path):
-    (tmp_path / "b").mkdir()
-    for name in ("x.d.ts", "a.ts", "b/c.tsx", "d.js"):
-        (tmp_path / name).write_text("")
-    assert FsSourceTree(FileSystem(), READS).paths(tmp_path, (".ts", ".tsx", ".d.ts")) == [("a.ts",), ("b", "c.tsx"), ("x.d.ts",)]
 
 
 def test_two_functions_have_one_shape_when_only_formatting_docstrings_and_local_names_differ(tmp_path):
@@ -1102,12 +1062,6 @@ def test_a_call_names_the_function_or_method_of_the_top_level_it_sits_in(tmp_pat
         (3, ""), (4, ""), (6, "load"), (7, "load"), (11, "save"), (13, "")]
 
 
-def test_a_path_is_resolved_from_the_folder_given_with_its_links_followed(tmp_path):
-    (tmp_path / "real").mkdir()
-    (tmp_path / "link").symlink_to(tmp_path / "real")
-    assert FsSourceTree(FileSystem(), READS).resolved(tmp_path, Path("link")) == tmp_path / "real"
-
-
 @pytest.mark.parametrize("text, imports", [
     pytest.param("import os.path\n", (Import(1, ("os", "path"), standard=True, written="os.path"),),
          id="a module imported as a whole, of the standard library"),
@@ -1158,7 +1112,8 @@ def test_a_text_in_no_file_marks_its_imports_as_a_file_does(tmp_path):
 def test_handed_the_interpreter_s_standard_library_every_import_of_xarch_s_own_source_is_marked_by_its_first_step():
     root = Path(__file__).parents[4] / "xarch"
     tree = FsSourceTree(FileSystem(), READS)
-    imports = [i for f in tree.read(root, tree.paths(root, (".py",)), standard=STANDARD, **HANDED) for i in f.imports
+    imports = [i for f in tree.read(root, SourceTrees(FileSystem(), {}).paths(root, (".py",)), standard=STANDARD, **HANDED)
+               for i in f.imports
                if not i.relative]
     assert {i.standard for i in imports} == {True, False}
     assert [i for i in imports if i.standard != (i.module[0] in STANDARD)] == []

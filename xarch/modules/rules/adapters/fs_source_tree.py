@@ -1,5 +1,5 @@
-"""SourceTree on the local filesystem for Python: lists the files whose name ends in one of the endings it is given,
-and parses one as Python with ast and tokenize, never running it.
+"""The reader of Python (a LanguageReader, which SourceTrees hands a profile's reads of Python): parses a file as
+Python with ast and tokenize, never running it.
 
 A name in a call or a class base is read as Python scopes it: through the innermost function, lambda or
 comprehension that binds it (a class body only for its own statements), then the module. It is a Ref only when that
@@ -169,14 +169,13 @@ import io
 import re
 import tokenize
 import warnings
-from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from xarch.kernel.logic.names import is_private_name
 from xarch.kernel.logic.placement import name_matches
 from xarch.kernel.source import Import, Unparsable
-from xarch.modules.rules.adapters.read_cache import ReadCache
+from xarch.modules.rules.adapters.read_cache import Looked, ReadCache
 from xarch.modules.rules.domain.parsed import (
     Call,
     Callback,
@@ -216,12 +215,6 @@ class FsSourceTree:
         self._fs, self._reads = fs, reads
         self._version: str | None = None
 
-    def absent(self, roots: Iterable[Path]) -> list[Path]:
-        return [root for root in roots if not self._fs.is_dir(root)]
-
-    def paths(self, root: Path, extensions: tuple[str, ...]) -> list[tuple[str, ...]]:
-        return sorted({f.relative_to(root).parts for extension in extensions for f in self._fs.files(root, f"*{extension}")})
-
     def read(self, root: Path, paths: list[tuple[str, ...]], tables: tuple[TableForm, ...] = (),
              immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = (), *,
              standard: frozenset[str], private: str, special: str, declared: tuple[TestForm, ...] = (),
@@ -231,29 +224,15 @@ class FsSourceTree:
         error, as one that does not parse does. It reads one language, and knows the names it binds from the
         interpreter: it reads neither `language` nor `predefined`."""
         handed = (tables, immutable, interface, tuple(sorted(standard)), private, special, declared, globals)
-        store = self._reads.store_of(self.LANGUAGE, root, handed)
-        stored = self._reads.kept(store, self.version())
-        fresh: dict[tuple[str, ...], tuple[str, tuple[tuple[tuple[str, ...], bool], ...], SourceFile]] = {}
-        found: list[SourceFile] = []
-        for path in paths:
-            text = self._reads.read_text(root, path)
-            if isinstance(text, SourceFile):
-                found.append(text)
-                continue
-            name = self._reads.name_of(root, path)
-            where = _Where((root.name, *path[:-1]), root, self._fs)
-            entry = stored.get(path)
-            if self._reads.entry_is_fresh(entry, text, where.exists):
-                fresh[path] = entry
-            else:
-                seen = _Where((root.name, *path[:-1]), root, self._fs, {})
-                read = _parsed(name, path, text, tables, immutable, interface, standard, private, special, seen,
-                               declared, globals)
-                fresh[path] = (self._reads.text_digest(text), tuple((seen.seen or {}).items()), read)
-            found.append(fresh[path][2])
-        if store is not None and fresh != stored:
-            self._reads.keep(store, self.version(), fresh)
-        return found
+
+        def parse(name: str, path: tuple[str, ...], text: str) -> tuple[SourceFile, Looked]:
+            seen = _Where((root.name, *path[:-1]), root, self._fs, {})
+            read = _parsed(name, path, text, tables, immutable, interface, standard, private, special, seen, declared,
+                           globals)
+            return read, tuple((seen.seen or {}).items())
+
+        return self._reads.read(self.LANGUAGE, root, paths, handed, self.version(), parse,
+                                _Where((root.name,), root, self._fs).exists)
 
     def version(self) -> str:
         """A digest of the reader's own code: every source file below its folder, by path and content."""
@@ -261,19 +240,10 @@ class FsSourceTree:
             self._version = self._reads.code_digest("*.py")
         return self._version
 
-    def existing(self, paths: Iterable[Path]) -> frozenset[Path]:
-        return frozenset(path for path in paths if self._fs.exists(path))
-
-    def text(self, path: Path) -> str | None:
-        return self._fs.read_text(path) if self._fs.is_file(path) else None
-
     def parsed(self, text: str, standard: frozenset[str], *, private: str, special: str,
                immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = (), language: str = "",
                predefined: frozenset[str] = frozenset()) -> SourceFile:
         return _parsed("", (), text, (), immutable, interface, standard, private, special)
-
-    def resolved(self, folder: Path, path: Path) -> Path:
-        return self._fs.real(folder / path)
 
 
 @dataclass(frozen=True)
