@@ -210,6 +210,7 @@ RULED_OUT = {
         "modules/rules/adapters/fs_source_tree.py",
         "modules/rules/adapters/layout_structure.py",
         "modules/rules/adapters/read_cache.py",
+        "modules/rules/adapters/source_trees.py",
         "modules/rules/adapters/spec_check_format.py",
         "modules/rules/adapters/spec_profile.py",
         "modules/rules/application/controller.py",

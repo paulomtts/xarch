@@ -59,6 +59,7 @@ import pytest
 import yaml
 
 import xarch
+from xarch.bootstrap import wiring
 from xarch.kernel.logic.names import outside_steps
 from xarch.kernel.logic.placement import stem
 from xarch.kernel.placement import Marks
@@ -287,6 +288,10 @@ def leaks(root: Path, pattern: re.Pattern[str], names: set[str]) -> list[tuple[s
 
 def named(language: Path) -> set[tuple[str, str]]:
     return {(file, word) for file, _, word in leaks(SRC, *language_words(language))}
+
+
+def test_every_language_xarch_ships_names_a_reader():
+    assert LANGUAGES and {path.stem for path in LANGUAGES} <= {reader.LANGUAGE for reader in wiring.READERS}
 
 
 def test_the_test_only_languages_are_the_brace_and_the_percent_ones():

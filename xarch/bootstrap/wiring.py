@@ -27,9 +27,11 @@ from xarch.modules.rules.adapters.fs_baseline import FsBaselines
 from xarch.modules.rules.adapters.fs_source_tree import FsSourceTree
 from xarch.modules.rules.adapters.layout_structure import LayoutStructure
 from xarch.modules.rules.adapters.read_cache import ReadCache
+from xarch.modules.rules.adapters.source_trees import SourceTrees
 from xarch.modules.rules.adapters.spec_check_format import SpecCheckFormat
 from xarch.modules.rules.adapters.spec_profile import SpecProfiles
 from xarch.modules.rules.application.controller import ReaderController, RulesController
+from xarch.modules.rules.application.ports.source_tree import SourceTree
 from xarch.modules.rules.application.services.app_check import AppCheckService
 from xarch.modules.rules.application.services.asking import AskingService
 from xarch.modules.rules.application.services.examples import ExamplesService
@@ -67,11 +69,9 @@ from xarch.platform.yaml_writer import YamlWriter
 BUNDLED = PackageData("xarch", "architectures")
 """Where the bundled profiles, their files and the testing presets ship."""
 
-READER = FsSourceTree
-"""The reader of the checked source, the one language xarch reads today (its own docstring says which), built once
-when the app starts, before any command chooses a profile. A second language needs a reader of its own, and the
-checks of rules and spec's example reading would then take a reader per language, built here, and pick one by the
-language the profile names."""
+READERS = (FsSourceTree,)
+"""The readers of the checked source, one per language xarch reads, each naming that language in its own LANGUAGE. A
+profile's language chooses among them; a second language needs only its reader in this tuple."""
 RUNTIME = InterpreterRuntime
 """What that language says of itself (its standard library, reserved words and the names it binds before any code),
 as the interpreter running xarch says it, for a language whose data file gives `standard: interpreter`; a language
@@ -95,12 +95,19 @@ class _Controllers:
     review: ReviewController
 
 
-def _build_reader(tree: FsSourceTree) -> ReaderController:
+def _trees(fs: FileSystem, cache: Path | None) -> SourceTrees:
+    """A reader per language xarch reads, built over one file system, the main reader keeping what it read in cache
+    (None: nothing)."""
+    reads = ReadCache(fs, cache, CODE)
+    return SourceTrees(fs, {reader.LANGUAGE: reader(fs, reads) for reader in READERS})
+
+
+def _build_reader(tree: SourceTree) -> ReaderController:
     """The reader of the app's language, which needs no profile: spec reads its examples with it, as its ExampleReader."""
     return ReaderController(SourceReadService(tree))
 
 
-def _build_spec(fs: FileSystem, tree: FsSourceTree) -> SpecController:
+def _build_spec(fs: FileSystem, tree: SourceTree) -> SpecController:
     """Spec, whose examples the reader of tree reads."""
     files = FsArchitectureFiles(fs, DataFileReader(), BUNDLED)
     architectures = ArchitectureService(files, RUNTIME(), _build_reader(tree))
@@ -116,7 +123,7 @@ def _build_spec(fs: FileSystem, tree: FsSourceTree) -> SpecController:
 
 def _build_architectures(fs: FileSystem | None = None) -> ArchitectureService:
     fs = fs or FileSystem()
-    return ArchitectureService(FsArchitectureFiles(fs, DataFileReader(), BUNDLED), RUNTIME(), _build_reader(READER(fs, ReadCache(fs))))
+    return ArchitectureService(FsArchitectureFiles(fs, DataFileReader(), BUNDLED), RUNTIME(), _build_reader(_trees(fs, None)))
 
 
 def load_architecture(location: str | Path) -> Architecture:
@@ -124,7 +131,7 @@ def load_architecture(location: str | Path) -> Architecture:
     return _build_architectures().load(location)
 
 
-def _build_rules(tree: FsSourceTree, spec: SpecController, layout: LayoutController) -> RulesController:
+def _build_rules(tree: SourceTree, spec: SpecController, layout: LayoutController) -> RulesController:
     profiles = SpecProfiles(spec)
     source = SourceCheckService(tree, profiles)
     explaining = ExplainingService(profiles, SpecCheckFormat(spec))
@@ -187,7 +194,7 @@ def build_controllers(environment: Mapping[str, str] | None = None, url: str = U
 folder is read from it when the controllers are built."""
     environment = os.environ if environment is None else environment
     fs = FileSystem()
-    tree = READER(fs, ReadCache(fs, _cache(environment), CODE))
+    tree = _trees(fs, _cache(environment))
     spec = _build_spec(fs, tree)
     layout = _build_layout(fs, spec)
     rules = _build_rules(tree, spec, layout)
