@@ -113,8 +113,11 @@ def _fill(template: str, values: Mapping[str, str]) -> str:
 
 
 def _filled(files: tuple[tuple[str, str], ...], language: CheckedLanguage) -> tuple[tuple[str, str], ...]:
-    return tuple((_tokens_filled(path, language), _tokens_filled(code, language, _tokens_filled(path, language)))
-                 for path, code in files)
+    filled = []
+    for path, code in files:
+        own = _tokens_filled(path, language)
+        filled.append((own, _tokens_filled(code, language, own)))
+    return tuple(filled)
 
 
 def _target(match: Match, member: str, words: Mapping[str, str]) -> WrittenTarget:

@@ -147,6 +147,19 @@ def test_the_import_token_writes_the_path_from_the_example_s_own_file(path, text
     assert shown.flagged[0][1] == written_out
 
 
+@pytest.mark.parametrize("path, text, written_out", [
+    pytest.param("a/use%extension%", "%import app.a.{name} {path}%\n", 'import { {path} } from "./{name}.ts";\n',
+                 id="a name and a dotted value holding tokens"),
+    pytest.param("{name}/use%extension%", "%import app.b.rules trim%\n", 'import { trim } from "../b/rules.ts";\n',
+                 id="an example path holding a token"),
+])
+def test_a_value_that_holds_a_token_is_written_as_it_is(path, text, written_out):
+    language = CheckedLanguage(extensions=(".ts",), importing=TS)
+    rule = Rule("no-todo", Scope(), ("comment",), MAY_NOT, EXISTING, SAID)
+    (shown,) = written_own((OwnCheck(rule, ((path, text),), ()),), language).values()
+    assert shown.flagged[0][1] == written_out
+
+
 @pytest.mark.parametrize("subclass, written_out", [
     pytest.param("class {name}({base}): ...", "class FakeStore(StorePort): ...\n",
                  id="the subclass token is written as the language declares a class with a base"),

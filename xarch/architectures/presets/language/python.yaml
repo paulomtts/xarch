@@ -26,8 +26,8 @@
 # bases; {decorator: <outside name>, keywords: {<name>: <value>}}, a decorator called with each keyword given, its
 # value as written and quoted so that it stays text (keywords left out: however it is written); {fields: <word>}, a
 # keyword that marks every field; or {type: <outside name>}, a wrapper type. Python writes the first two. importing,
-# how a file imports a name from another file of the app, {dotted} standing for that file's dotted path and {name} for
-# the name. writing, how a row of a table of cases is written: call, a row that is a call, {callee} standing for what
+# how a file imports a name from another file of the app, {dotted} standing for that file's dotted path, or {path} for
+# its path from the importing file, and {name} for the name. writing, how a row of a table of cases is written: call, a row that is a call, {callee} standing for what
 # it calls; keyword, a row call whose id a keyword gives, {keyword} and {text} standing for the keyword and the id's
 # text; field, a literal row whose id a field gives, Python does not write; specs, how a call that builds a mock names
 # its spec: keyword, by a keyword argument, {keyword} and {value} standing for the keyword and the spec; position, by
