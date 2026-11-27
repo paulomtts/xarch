@@ -112,42 +112,45 @@ A file names (named) every name its text mentions: each identifier, type name an
 export list's included, but the name a declaration declares (a function, class, method, interface, type alias, enum,
 namespace or method signature) and the names its parameters bind; a variable's and a property's name are mentioned.
 
-The top level declares, in the order of the text (a `declare` declaring nothing, as it binds nothing): a class for
-each `class` and `abstract class` (`export default class {}` named `default`), `interface`, and type alias whose value
-is an object type, or one wrapped in the type a mark of an immutable record names (`Readonly<{...}>`), at the line of
-its keyword. Its bases are a class's `extends` value, then its `implements` types, and an interface's `extends` types,
-each without its type arguments, as its import reaches it, else as written, a base that is no name being None and
-named "". Its methods are the methods, accessors and method signatures of its body (`constructor` too), overloads as
-one at the first one's line with the last one's return annotation, and for an interface or object type its properties
-whose type is a function type, each with its return annotation as written. Its attributes are its properties, the
-parameters of its constructor that are properties of the class (written with `private`, `protected`, `public`,
-`readonly` or `override`), then the names its methods assign on `this`, in arrows nested in them too; its fields are
-those of its properties and parameter properties that carry an annotation, in order, no static one (an attribute only,
-as a property with no annotation is), each with its annotation as written. It is an exception when a base is the bare
-name of a builtin error (Error, TypeError, RangeError, SyntaxError, ReferenceError, EvalError, URIError,
-AggregateError) that the file does not bind, or of a class before it that is one. It names (named) what the file's
-named holds of its text, but its own name. It is immutable by the marks handed: a fields mark when it has a field and
-every property and parameter property not static is written with the mark's keyword (`readonly`), a type mark when
-the type its object type is wrapped in reaches the mark's, a base mark when one of its bases is the mark's, and a
-decorator mark with no keyword when one of its decorators reaches the mark's (TypeScript passes no keyword). It is an
-interface by a keyword mark when its declaration carries the keyword and it declares a method or a call signature,
-and by a base mark when one of its bases is the mark's. An interface of fields only is no interface: TypeScript writes
-ports and plain data shapes with the same keyword, and counting a shape as a port would have the checks of ports
-(dead-code, fakes, stand-ins) report shapes as ports with no fake. An interface or object type is a record when it
-declares no method and no call or construct signature, a class when it has no method but its constructor. A type
-alias whose value joins bare type names (`A | B`) is a union; one joining anything else (literals, a member of a
-namespace, a generic) is none, and no type alias is a constant. A constant is each name a top-level `const`, `let` or
-`var` binds (each name of a destructuring), at the statement's line, each enum, and an `export default` of an
-expression, named `default`, each with what the file's named holds of its statement. A function of the top level is
-each function declaration, overloads as one at the first one's line, an `export default` function (`default` when it
-has no name), and a `const f` whose value is an arrow or a function expression; the methods of a class are functions
-it owns. The names the top level binds to a function and nothing else (module_functions) are those a function
-declaration or such a `const` binds that the file binds no other way and assigns nowhere. A declaration of the top
-level is public when an export writes it, or `export { x }`, `export default x` or `export = x` names it; a member of
-a class is public unless it is written `private` or `protected`, or named with `#`; no name is private by a prefix.
-The pieces of a file are its functions and classes of the top level, each from its first line (its export and its
-decorators included) to its last, and the methods of its classes, each from its first decorator to the end of its
-last overload, in the order of their first line.
+The top level declares, in the order of the text (a top-level `declare` declares nothing, as it binds nothing): a
+class for each `class` and `abstract class` (`export default class {}` named `default`), `interface`, and type alias
+whose value is an object type, or one wrapped in the type a mark of an immutable record names (`Readonly<{...}>`), at
+the line of its keyword. Its bases are a class's `extends` value, then its `implements` types, and an interface's
+`extends` types, each without its type arguments, as its import reaches it, else as written when the file binds it
+nowhere; a base the file binds other than by an import (a class of its own) is None, named by its name, and one that
+is no name is None, named "". A base mark naming a name of globalThis never matches, since a base is never read as
+one. Its methods are the methods, accessors and method signatures of its body (`constructor` too), overloads as one at
+the first one's line with the last one's return annotation, and for an interface or object type its properties whose
+type is a function type, each with its return annotation as written. Its attributes are its properties, the parameters
+of its constructor that are properties of the class (written with `private`, `protected`, `public`, `readonly` or
+`override`), then the names its methods assign on `this`, in arrows nested in them too; its fields are those of its
+properties and parameter properties that carry an annotation, in order, no static one (an attribute only, as a
+property with no annotation is), each with its annotation as written. It is an exception when a base is the bare name
+of a builtin error (Error, TypeError, RangeError, SyntaxError, ReferenceError, EvalError, URIError, AggregateError)
+that the file does not bind, or of a class before it that is one; an interface or object type is never an exception.
+It names (named) what the file's named holds of its text, but its own name. It is immutable by the marks handed: a
+fields mark when it has a property or parameter property not static and every one of them is written with the mark's
+keyword (`readonly`), a type mark when the type its object type is wrapped in reaches the mark's, a base mark when one
+of its bases is the mark's, and a decorator mark with no keyword when one of its decorators reaches the mark's
+(TypeScript passes no keyword). It is an interface by a keyword mark when its declaration carries the keyword and it
+declares a method or a call signature, and by a base mark when one of its bases is the mark's. An interface of fields
+only is no interface: TypeScript writes ports and plain data shapes with the same keyword, and counting a shape as a
+port would have the checks of ports (dead-code, fakes, stand-ins) report shapes as ports with no fake. An interface is
+read by what it declares itself: one that gets its methods only through `extends` declares none. An interface or
+object type is a record when it declares no method and no call or construct signature, a class when it has no method
+but its constructor. A type alias whose value joins bare type names (`A | B`) is a union; one joining anything else
+(literals, `A | ns.B`, `A | B<T>`) is none, as a Python union of anything but bare names is, and no type alias is a
+constant. A constant is each name a top-level `const`, `let` or `var` binds (each name of a destructuring), at the
+statement's line, each enum, and an `export default` of an expression, named `default`, each with what the file's
+named holds of its statement. A function of the top level is each function declaration, overloads as one at the first
+one's line, an `export default` function (`default` when it has no name), and a `const f` whose value is an arrow or a
+function expression; the methods of a class are functions it owns. The names the top level binds to a function and
+nothing else (module_functions) are those a function declaration or such a `const` binds that the file binds no other
+way and assigns nowhere. A declaration of the top level is public when an export writes it, or `export { x }`, `export
+default x` or `export = x` names it; a member of a class is public unless it is written `private` or `protected`, or
+named with `#`; no name is private by a prefix. The pieces of a file are its functions and classes of the top level,
+each from its first line (its export and its decorators included) to its last, and the methods of its classes, each
+from its first decorator to the end of its last overload, in the order of their first line.
 
 Every walk of the tree is iterative, by tree-sitter's cursor or by a stack that hands each node its parent (tree-sitter
 finds a node's parent only by walking down from the root), so that a deeply nested expression never exhausts Python's
@@ -1024,7 +1027,7 @@ def _leftmost(name: Any | None) -> Any | None:
     """The first name of a dotted name (`A` of `namespace A.B`), None for a module named by a string."""
     while name is not None and name.type == "nested_identifier":
         name = name.child_by_field_name("object")
-    return name if name is not None and name.type == "identifier" else None
+    return name if name is not None and name.type in ("identifier", "type_identifier") else None
 
 
 def _chain(node: Any, source: _Text) -> tuple[Any, tuple[str, ...]]:
@@ -1142,6 +1145,8 @@ _TOP_FUNCTIONS = _DECLARED | {"function_signature", "function_expression", "gene
 """The functions a statement of the top level declares (a function expression only as `export default`)."""
 _CLASSES_WRITTEN = frozenset({"class_declaration", "abstract_class_declaration", "class", "interface_declaration"})
 """The declarations of the top level that are read as classes, beside a type alias of an object type."""
+_CLASS_DECLARATIONS = frozenset({"class_declaration", "abstract_class_declaration", "class"})
+"""The declarations of a class, which alone may be an exception."""
 _PROPERTIES = frozenset({"public_field_definition", "property_signature"})
 """The members of a body that declare a property."""
 _CALLED = frozenset({"call_signature", "construct_signature"})
@@ -1266,8 +1271,9 @@ class _Declaring:
         return _reach((self.module,), self._text(base), attrs, space, self.predefined)[0]
 
     def _base(self, node: Any, space: int) -> tuple[tuple[str, ...] | None, str, bool]:
-        """A base as its import reaches it, else as written (None: no name); its last step ("" for none); and
-        whether it is a builtin error, or a class of the file before it that is an exception, by its bare name."""
+        """A base as its import reaches it, else as written when the file binds it nowhere (None: no name, or one the
+        file binds other than by an import, such as a class of its own); its last step ("" for none); and whether it is
+        a builtin error, or a class of the file before it that is an exception, by its bare name."""
         if node.type == "generic_type":
             node = node.child_by_field_name("name")
         base, attrs = _chain(node, self.source)
@@ -1275,8 +1281,10 @@ class _Declaring:
             return None, "", False
         name = self._text(base)
         reached = _reach((self.module,), name, attrs, space, frozenset())[0]
+        if reached is None and _find((self.module,), name, space) is None:
+            reached = (name, *attrs)
         error = not attrs and (name in self.errors or name in self.exceptions)
-        return reached or (name, *attrs), attrs[-1] if attrs else name, error
+        return reached, attrs[-1] if attrs else name, error
 
     def _class(self, outer: Any, node: Any, name: str, public: bool, body: Any | None,
                wrapped: tuple[str, ...] | None = None) -> None:
@@ -1284,7 +1292,7 @@ class _Declaring:
         members = [child for child in body.named_children if child.type != "comment"] if body is not None else []
         read = [self._base(base, space) for base, space in _bases(node)]
         bases = tuple(ref for ref, _, _ in read)
-        exception = any(error for _, _, error in read)
+        exception = node.type in _CLASS_DECLARATIONS and any(error for _, _, error in read)
         if exception:
             self.exceptions.add(name)
         methods = self._methods(members, name)
@@ -1298,7 +1306,7 @@ class _Declaring:
         interface = any((mark.keyword and _keyword(node, mark.keyword) and port) or (mark.base and mark.base in bases)
                         for mark in self.interface)
         immutable = any(
-            (mark.fields and bool(fields) and all(_keyword(declared, mark.fields) for declared in held))
+            (mark.fields and bool(held) and all(_keyword(declared, mark.fields) for declared in held))
             or (mark.type and mark.type == wrapped) or (mark.base and mark.base in bases)
             or (mark.decorator and not mark.keywords and any(
                 self._reached(decorator.named_children[0], _VALUE) == mark.decorator for decorator in decorators))

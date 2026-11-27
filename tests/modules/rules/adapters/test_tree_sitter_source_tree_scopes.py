@@ -126,3 +126,8 @@ def test_the_file_names_every_name_it_mentions_types_included_but_what_a_declara
     text = ('import { a as b } from "m";\nclass C {\n  x: T;\n  m(p: P) { b.c({ d }); }\n}\nfunction f(q) {}\n'
             "interface I { s(): void; t: U }\ntype Z = V;\nenum E { K }\nnamespace N {}\n")
     assert read_a(tmp_path, text).named == frozenset({"a", "b", "x", "T", "P", "c", "d", "t", "U", "V", "K"})
+
+
+def test_a_class_of_the_file_binds_its_name(tmp_path):
+    uses = read_a(tmp_path, "class Map {}\nexport const m = new Map();\n").uses
+    assert not [u for u in uses if u.name[:2] == ("globalThis", "Map")]

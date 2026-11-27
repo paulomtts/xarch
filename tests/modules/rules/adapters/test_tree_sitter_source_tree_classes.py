@@ -43,6 +43,19 @@ BASE = {"src/base.ts": "export class Base {}\n"}
     pytest.param("class C extends Base { x: T = make(); m(p: U): V { return this.y; } }", "C", ("named",),
                  (frozenset({"Base", "x", "T", "make", "U", "V", "y"}),),
                  id="named: what its bases and body mention, but its own name, its methods' and its parameters'"),
+    pytest.param("class E {}\nclass F extends E {}", "F", ("bases", "base_names"), ((None,), ("E",)),
+                 id="a base the file binds as a class of its own is none, named by its name"),
+    pytest.param("class C { readonly a = 1 }", "C", ("record", "immutable"), (True, True),
+                 id="a readonly property with no annotation is enough to be immutable"),
+    pytest.param("class C { readonly a: number; b = 1 }", "C", ("immutable",), (False,),
+                 id="a property not readonly, annotated or not, is not immutable"),
+    pytest.param("interface I extends Error { m(): void }", "I", ("exception",), (False,), id="an interface is no exception"),
+    pytest.param('class O {\n  m(): void;\n  m(x?: number): string { return ""; }\n}', "O", ("methods",),
+                 ((Method(2, "m", "string"),),), id="overloads as one, at the first line, with the last return annotation"),
+    pytest.param("class T { m() { const g = () => { this.a = 1; }; function h() { this.b = 2; } } }", "T", ("attributes",),
+                 (("a",),), id="this in a nested arrow, not in a nested function"),
+    pytest.param("class X {}\nexport = X;", "X", ("public",), (True,), id="export = makes it public"),
+    pytest.param("class X {}\nexport { X };", "X", ("public",), (True,), id="an export list makes it public"),
 ])
 def test_a_class_is_read_as_its_declaration_says(tmp_path, text, name, fields, expected):
     read = read_ts(tmp_path, {**BASE, "src/a.ts": text}, "a.ts")
@@ -86,3 +99,8 @@ def test_pieces_are_the_top_level_declarations_and_the_methods_of_classes(tmp_pa
     text = "export function f() {\n}\nclass A {\n  m() {\n  }\n}\ninterface P { a: number }\n"
     assert read_ts(tmp_path, {"src/a.ts": text}, "a.ts").pieces == (
         Piece(FUNCTION, "f", 1, 2), Piece(CLASS, "A", 3, 6), Piece(METHOD, "m", 4, 5, "A"), Piece(CLASS, "P", 7, 7))
+
+
+def test_a_piece_starts_at_its_decorator(tmp_path):
+    text = "@d\nexport class A {\n  @m\n  x() {}\n}\n"
+    assert read_ts(tmp_path, {"src/a.ts": text}, "a.ts").pieces == (Piece(CLASS, "A", 1, 5), Piece(METHOD, "x", 3, 4, "A"))
