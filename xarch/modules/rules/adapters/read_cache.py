@@ -13,7 +13,8 @@ from xarch.modules.rules.domain.parsed import SourceFile
 from xarch.platform.filesystem import FileSystem
 
 Looked = tuple[tuple[tuple[str, ...], bool], ...]
-"""What a parse looked up on disk below the root: each place, by its steps, and whether a file or a folder was there."""
+"""What a parse looked up on disk, below the root or the root's folder as the reader's own look-up names it: each
+place, by its steps, and whether a file or a folder was there."""
 Parse = Callable[[str, tuple[str, ...], str], tuple[SourceFile, Looked]]
 """How a reader parses a file's text: given how the file is shown, its path below the root and its text, the file
 read and what it looked up on disk."""

@@ -116,3 +116,15 @@ def test_a_comment_on_an_import_is_cut_and_the_import_masked_on_the_same_line():
     text = "from app.kernel.ids import DocumentId  # the ids live in kernel\nx = 1  # mail ops@app.example\n"
     assert masked(text, (OWN,), "app", ("kernel",), comments=(CommentSpan(1, 39, 63), CommentSpan(2, 7, 29))) == (
         f"from {MASK} import DocumentId\nx = 1\n")
+
+
+@pytest.mark.parametrize("text, imports, root, then", [
+    pytest.param('import { m } from "../core/manifest.ts";\n',
+                 (Import(1, ("core", "manifest"), ("m",), True, 1, written="../core/manifest.ts"),), "src",
+                 'import { m } from "<masked>";\n', id="a relative specifier of TypeScript"),
+    pytest.param('import { m } from "../../src/core/manifest.ts";\n',
+                 (Import(1, ("src", "core", "manifest"), ("m",), written="../../src/core/manifest.ts"),), "src",
+                 'import { m } from "<masked>";\n', id="a test's import of the app"),
+])
+def test_an_import_written_as_a_path_is_masked_as_its_specifier(text, imports, root, then):
+    assert masked(text, imports, root) == then

@@ -117,5 +117,12 @@ supplies:
   file: exact
   file.lines: exact
   syntax: {partial: "tree-sitter's grammar accepts some text the TypeScript compiler refuses, and its message says where the error is, not what is wrong"}
+  import: exact
+  import.relative: exact
+  import.standard: exact
+  import.type_only: {partial: "an import used only as a type but not written `import type` (or with every name marked `type`) is read as one made when the code runs; under verbatimModuleSyntax the two agree"}
+  import.aliases: exact
+  import.resolved: exact
+  import.mentioned: exact
   comment: exact
   comment.doc: exact
