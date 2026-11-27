@@ -13,7 +13,7 @@ from xarch.modules.spec.application.logic.example_imports import (
     example_problems,
     shipped_problems,
 )
-from xarch.modules.spec.application.logic.file_types import file_types_of
+from xarch.modules.spec.application.logic.file_types import file_types_of, with_languages
 from xarch.modules.spec.application.logic.language_file import first_language, language_of
 from xarch.modules.spec.application.logic.looseness import origin_of
 from xarch.modules.spec.application.logic.profile_chain import Link, based_on_a_file, refuse_loop, resolved, unloaded
@@ -98,7 +98,7 @@ class ArchitectureService:
         problems = shipped_problems(architecture, self._reads(architecture, examples), source.bundled)
         if problems:
             raise InvalidArchitecture(source.location, problems)
-        return list(doc_files(architecture, texts, examples, tier_examples, file_types=self._file_types()))
+        return list(doc_files(architecture, texts, examples, tier_examples, file_types=self._file_types(architecture.language.name)))
 
     def files(self, location: str | Path, app: str, presets: bool = True) -> list[ProjectFile]:
         """The project files the architecture declares for an app folder called app, each filled from its template
@@ -175,11 +175,12 @@ class ArchitectureService:
             self._testing = self._files.testing_presets()
         return self._testing
 
-    def _file_types(self) -> dict[str, FileType]:
-        """The kinds of file the docs quote besides the language of the app, read from their data file once."""
+    def _file_types(self, app: str) -> dict[str, FileType]:
+        """The kinds of file the docs quote besides the language of the app: those of their data file, read once, and
+        the endings of the other languages xarch ships."""
         if self._types is None:
             self._types = file_types_of(self._files.file_types())
-        return self._types
+        return with_languages(self._types, self._language_presets(), app)
 
     def default_language(self) -> Language:
         """The language of an app whose profile names none: the first the data files of the languages give, by name."""
