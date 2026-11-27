@@ -4,14 +4,15 @@ its package then its subpath, what cannot be followed listed as unresolved, and 
 never mentions."""
 import pytest
 
-from tests.modules.rules.adapters.ts_files import STANDARD, parsed_ts, read_ts
+from tests.modules.rules.adapters.ts_files import DATA, STANDARD, parsed_ts, read_ts
 from xarch.kernel.source import Import
 from xarch.modules.rules.adapters.read_cache import ReadCache
-from xarch.modules.rules.adapters.tree_sitter_source_tree import TreeSitterSourceTree
+from xarch.modules.rules.adapters.tree_sitter_source_tree import ENDINGS, INDEX, TreeSitterSourceTree
 from xarch.platform.filesystem import FileSystem
 
 FILES = {"src/vscode/config.ts": "", "src/core/manifest.ts": "", "src/core/index.ts": "", "src/core/view.tsx": "",
-         "src/core/types.d.ts": "", "src/index.ts": "", "test/core/a.test.ts": ""}
+         "src/core/types.d.ts": "", "src/index.ts": "", "test/core/a.test.ts": "", "src/vscode/esm.mts": "",
+         "src/vscode/common.cts": "", "src/widgets/index.tsx": ""}
 """The files of the project the tests' imports name."""
 
 
@@ -20,6 +21,11 @@ FILES = {"src/vscode/config.ts": "", "src/core/manifest.ts": "", "src/core/index
     pytest.param("../core/manifest.ts", ("core", "manifest"), True, 1, False, id="one folder up and down"),
     pytest.param("./config.js", ("config",), True, 0, False, id="NodeNext's .js names the .ts"),
     pytest.param("../core/view.jsx", ("core", "view"), True, 1, False, id=".jsx names the .tsx"),
+    pytest.param("../core/view.js", ("core", "view"), True, 1, False, id=".js names a .tsx when there is no .ts"),
+    pytest.param("../core/types.js", ("core", "types.d"), True, 1, False, id=".js names a .d.ts"),
+    pytest.param("./esm.mjs", ("esm",), True, 0, False, id=".mjs names the .mts"),
+    pytest.param("./common.cjs", ("common",), True, 0, False, id=".cjs names the .cts"),
+    pytest.param("../widgets", ("widgets",), True, 1, False, id="a folder by its index.tsx"),
     pytest.param("./config", ("config",), True, 0, False, id="no ending"),
     pytest.param("../core/types", ("core", "types.d"), True, 1, False, id="a declaration file"),
     pytest.param("../core", ("core",), True, 1, False, id="a folder by its index file"),
@@ -60,6 +66,9 @@ def test_an_import_above_the_project_folder_is_unresolved(tmp_path):
     pytest.param("fs", ("node:fs",), True, id="a bare builtin written as node:"),
     pytest.param("fs/promises", ("node:fs", "promises"), True, id="a builtin's subpath"),
     pytest.param("@scope/pkg/sub", ("@scope/pkg", "sub"), False, id="a scoped package and its subpath"),
+    pytest.param("sqlite", ("sqlite",), False, id="a builtin Node has only with node: is a package without it"),
+    pytest.param("test", ("test",), False, id="test without node: is a package"),
+    pytest.param("node:test", ("node:test",), True, id="node:test is the builtin"),
 ])
 def test_a_bare_specifier_is_its_package_then_its_subpath(tmp_path, specifier, module, standard):
     files = FILES | {"src/vscode/x.ts": f'import {{ a }} from "{specifier}";\n'}
@@ -97,12 +106,47 @@ def test_a_bare_specifier_is_its_package_then_its_subpath(tmp_path, specifier, m
                  id="every name marked"),
     pytest.param('import {\n  a,\n  b,\n} from "m";', (Import(1, ("m",), ("a", "b"), written="m", last=4),),
                  id="over lines"),
+    pytest.param("const m = await import(`m`);", (Import(1, ("m",), None, written="m"),),
+                 id="a template with no substitution is a literal"),
+    pytest.param('export { a as b } from "m";', (Import(1, ("m",), ("a",), written="m", aliases=(("a", "b"),)),),
+                 id="a re-export under another name"),
+    pytest.param('import { a } from "/abs/m.ts";',
+                 (Import(1, ("/abs/m.ts",), ("a",), written="/abs/m.ts", unresolved=True),), id="a rooted specifier"),
+    pytest.param('export {} from "m";', (Import(1, ("m",), None, written="m"),), id="an empty re-export list"),
     pytest.param('import { a } from "#internal";',
                  (Import(1, ("#internal",), ("a",), written="#internal", unresolved=True),),
                  id="a # specifier with no package.json"),
 ])
 def test_each_statement_that_imports_gives_its_import(tmp_path, text, imports):
     assert read_ts(tmp_path, {"src/x.ts": text}, "x.ts").imports == imports
+
+
+REQUIRED = (Import(1, ("m",), None, written="m"),)
+"""What a call of require("m") on line 1 imports."""
+
+
+@pytest.mark.parametrize("text, imports", [
+    pytest.param('{ const require = f; }\nrequire("m");', (Import(2, ("m",), None, written="m"),),
+                 id="a block's const binds only in the block"),
+    pytest.param('{ const require = f; require("m"); }', (), id="a block's const binds in the block"),
+    pytest.param('function f() { if (x) { var require = g; } require("m"); }', (), id="var binds in its function"),
+    pytest.param('function f() { var require = g; }\nrequire("m");', (Import(2, ("m",), None, written="m"),),
+                 id="var binds in no other function"),
+    pytest.param('try {} catch (require) { require("m"); }', (), id="a catch clause binds what it catches"),
+    pytest.param('const { require } = x;\nrequire("m");', (), id="destructuring binds"),
+    pytest.param('function f({ a: require }) { require("m"); }', (), id="destructuring a parameter binds"),
+    pytest.param('declare const require: any;\nrequire("m");', (Import(2, ("m",), None, written="m"),),
+                 id="declare binds nothing"),
+    pytest.param('const o = { require };\nrequire("m");', (Import(2, ("m",), None, written="m"),),
+                 id="a shorthand property is no binding"),
+    pytest.param('require("m");', REQUIRED, id="no scope binds it"),
+])
+def test_a_require_is_an_import_only_where_no_scope_binds_it(text, imports):
+    assert parsed_ts(text).imports == imports
+
+
+def test_the_reader_names_files_with_the_data_file_s_endings_and_index_files():
+    assert (ENDINGS, INDEX) == (tuple(DATA["extensions"]), tuple(DATA["package_files"]))
 
 
 @pytest.mark.parametrize("text, unmentioned", [

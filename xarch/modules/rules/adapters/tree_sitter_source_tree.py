@@ -37,8 +37,9 @@ No name an import takes is withheld: what a file passes on is public.
 
 A specifier written `./`, `../`, `.` or `..` is followed on the file system from the importing file's folder, its
 `.` and `..` steps taken as written (never resolving a link), to the first file that is there of: the path as written
-when it ends in .ts, .tsx, .mts or .cts; else the path with .js, .jsx, .mjs or .cjs written as .ts, .tsx, .mts or
-.cts, as NodeNext writes it; else, the path written with no such ending, it with .ts, .tsx and .d.ts added, then its
+when it ends in .ts, .tsx, .mts or .cts; else, for a path ending in the compiled file's ending NodeNext writes, the
+files tsc looks for in its place (.js as .ts, .tsx, then .d.ts; .jsx as .tsx; .mjs as .mts, then .d.mts; .cjs as
+.cts, then .d.cts); else, the path written with no such ending, it with .ts, .tsx and .d.ts added, then its
 index.ts and its index.tsx. A path that names a folder (`.`, `..`, or one ending in `/`) is only its index.ts or
 index.tsx. Each place is looked up, never opened. The file found is named as the language names it: no ending (only
 the last one: `types.d.ts` is `types.d`), and an index.ts or index.tsx stands for its folder. When the folder the
@@ -51,7 +52,8 @@ module the steps it writes, named as the language names them.
 
 Any other specifier is an outside package, its first step the package (a scope and a name joined, `@scope/pkg`) and
 then each segment after a `/`; a builtin written without `node:` is written with it when the standard modules the
-reader is handed hold that form, and the import is of the standard library when they hold its first step. A specifier
+reader is handed hold that form, but for node:sea, node:sqlite and node:test, which Node has only by that name (a
+bare `sqlite` or `test` is a package of the registry), and the import is of the standard library when they hold its first step. A specifier
 starting `#` (a name package.json's imports maps) or `/` is unresolved, its module the specifier whole.
 
 The names an import takes that the file never mentions are kept as unmentioned, by the import's line and the name
@@ -98,14 +100,18 @@ _QUOTED = ("string", "template_string")
 """The nodes whose opening token is read with the whole node, so that an error at one quotes what it holds."""
 _BREAK = re.compile(r"\r\n|\r|\n")
 """What ends a line, as an editor reads it."""
-_ENDINGS = (".ts", ".tsx", ".mts", ".cts")
+ENDINGS = (".ts", ".tsx", ".mts", ".cts")
 """The endings of a file the reader reads."""
-_INDEX = ("index.ts", "index.tsx")
+INDEX = ("index.ts", "index.tsx")
 """The files that stand for the folder holding them, in the order a folder's import looks for them."""
-_MARKS = Marks(_ENDINGS, _INDEX)
+_MARKS = Marks(ENDINGS, INDEX)
 """How the language names a file it finds: no ending, and an index file is its folder."""
-_COMPILED = {".js": ".ts", ".jsx": ".tsx", ".mjs": ".mts", ".cjs": ".cts"}
-"""The ending a compiled file carries, which NodeNext writes in an import, with the ending of its source."""
+_COMPILED = {".js": (".ts", ".tsx", ".d.ts"), ".jsx": (".tsx",), ".mjs": (".mts", ".d.mts"),
+             ".cjs": (".cts", ".d.cts")}
+"""The ending a compiled file carries, which NodeNext writes in an import, with the endings of the files it may be
+compiled from or declared by, in the order tsc looks for them."""
+_PREFIXED = frozenset({"node:sea", "node:sqlite", "node:test"})
+"""The builtins Node has only by their node: name: written without it, each is a package of the registry."""
 _ADDED = (".ts", ".tsx", ".d.ts")
 """The endings added, in order, to a path an import writes with none."""
 _FUNCTIONS = frozenset({"function_declaration", "generator_function_declaration", "function_expression",
@@ -435,7 +441,7 @@ def _target(written: str, standard: frozenset[str],
     segments = [segment for segment in written.split("/") if segment]
     if written.startswith("@") and len(segments) > 1:
         segments[:2] = [f"{segments[0]}/{segments[1]}"]
-    if f"node:{segments[0]}" in standard:
+    if f"node:{segments[0]}" in standard - _PREFIXED:
         segments[0] = f"node:{segments[0]}"
     return tuple(segments), False, 0, segments[0] in standard, False
 
@@ -466,15 +472,15 @@ def _followed(written: str, places: _Places | None) -> tuple[tuple[str, ...], bo
 
 def _candidates(at: tuple[str, ...], folder: bool) -> list[tuple[str, ...]]:
     """The files a relative specifier may name, in the order they are looked for (see the module's docstring)."""
-    index = [(*at, name) for name in _INDEX]
+    index = [(*at, name) for name in INDEX]
     if folder or not at:
         return index
     last = at[-1]
-    if last.endswith(_ENDINGS):
+    if last.endswith(ENDINGS):
         return [at]
     compiled = next((ending for ending in _COMPILED if last.endswith(ending)), None)
     if compiled is not None:
-        return [(*at[:-1], last.removesuffix(compiled) + _COMPILED[compiled])]
+        return [(*at[:-1], last.removesuffix(compiled) + ending) for ending in _COMPILED[compiled]]
     return [(*at[:-1], last + ending) for ending in _ADDED] + index
 
 

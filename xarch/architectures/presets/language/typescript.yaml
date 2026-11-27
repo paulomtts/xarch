@@ -21,7 +21,8 @@
 #
 # standard gives Node's builtin modules, the reserved words and the builtins as lists, so that spec reads them from
 # here and asks no runtime. The reader reads an import of a builtin module written without its node: prefix (`fs`)
-# as the one written with it (`node:fs`), so that both spellings are one module of the standard library.
+# as the one written with it (`node:fs`), so that both spellings are one module of the standard library; node:sea,
+# node:sqlite and node:test Node has only with the prefix, so a bare `sqlite` or `test` is a package.
 #
 # name is what a name may be; package what an import names from outside the app as one step: a package of the
 # registry, scoped or not, or one of Node's own modules (node:fs); member, #, joins a package to a name in it in a
