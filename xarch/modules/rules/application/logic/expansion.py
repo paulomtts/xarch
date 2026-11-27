@@ -26,7 +26,8 @@ def _all(*texts: str) -> tuple[Condition, ...]:
 def _libraries(profile: Profile) -> tuple[Rule, ...]:
     """A part imports only the outside packages its `imports.libraries` lists; the standard library and the app's own package
     are always allowed, and a relative import is the app's own, but a module of the standard library the profile
-    reserves is an outside package; one finding per package and line. No rule when no part lists libraries, and none
+    reserves is an outside package; an import the reader could not follow names no package, and is listed in the
+    enforcement section instead; one finding per package and line. No rule when no part lists libraries, and none
     for a part whose list is everything."""
     if profile.imports_libraries is None:
         return ()
@@ -45,8 +46,9 @@ def _libraries(profile: Profile) -> tuple[Rule, ...]:
     return tuple(Rule("libraries", Scope(APP, part), ("import",), MAY_ONLY, (Match("package", words=allowed),),
                       sayings, keep=keep, exempt=exempt, key=f"parts.{part}.imports.libraries")
                  for part in profile.parts if EVERYTHING not in (allowed := profile.imports_libraries.get(part, ()))
-                 for keep, exempt in ((_all("not relative", "not reserved"), _all("app-package", "standard")),
-                                      (_all("not relative", "reserved"), _all("app-package"))))
+                 for keep, exempt in ((_all("not relative", "not unresolved", "not reserved"),
+                                       _all("app-package", "standard")),
+                                      (_all("not relative", "not unresolved", "reserved"), _all("app-package"))))
 
 
 def _never_use(profile: Profile) -> tuple[Rule, ...]:

@@ -67,12 +67,18 @@ def test_an_extends_of_a_package_present_is_followed_and_one_absent_lists_every_
         [("src/core/a.ts", 2, "may-import")], [("src/core/a.ts", 2), ("src/core/a.ts", 3)])
 
 
+def test_an_allowed_package_under_an_unfollowable_extends_is_listed_unresolved_and_breaks_no_libraries_rule(tmp_path):
+    files = {"tsconfig.json": '{"extends": "./nope.json"}',
+             "s.yaml": PROFILE.replace("imports: {may: []}", "imports: {may: [], libraries: [vscode]}")}
+    result = checked(tmp_path, files, 'import { window } from "vscode/sub";\nimport { x } from "@x/m";')
+    assert (found(result), unresolved(result)) == ([], [("src/core/a.ts", 2), ("src/core/a.ts", 3)])
+
+
 def test_a_hash_import_to_source_is_followed_and_one_to_built_output_is_unresolved(tmp_path):
     imports = {"imports": {"#vscode/*": "./src/vscode/*.ts", "#built": "./dist/built.js"}}
     result = checked(tmp_path, {"package.json": json.dumps(imports)},
                      'import { v } from "#vscode/v";\nimport { b } from "#built";')
-    assert ([v for v in found(result) if v[2] == "may-import"], unresolved(result)) == (
-        [("src/core/a.ts", 2, "may-import")], [("src/core/a.ts", 3)])
+    assert (found(result), unresolved(result)) == ([("src/core/a.ts", 2, "may-import")], [("src/core/a.ts", 3)])
 
 
 def test_a_self_reference_by_package_name_is_followed(tmp_path):

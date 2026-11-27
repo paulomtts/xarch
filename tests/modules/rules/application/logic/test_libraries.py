@@ -1,5 +1,7 @@
 """The outside-libraries check on hand-made source files: code in a part imports only the standard library, the app's
 own package and the outside packages `libraries` lists for that part."""
+from dataclasses import replace
+
 import pytest
 
 from tests.modules.rules.application.logic.checks import libraries as violations
@@ -33,6 +35,8 @@ def test_a_part_listed_as_everything_may_import_any_outside_package_while_anothe
     pytest.param("platform/sql.py", [imp(3, "fastapi", "FastAPI")],
                  [message("platform/sql.py", 3, "platform/", "platform", "fastapi")],
                  id="a package listed for another part is reported"),
+    pytest.param("platform/sql.py", [replace(imp(3, "fastapi", "FastAPI"), unresolved=True)], [],
+                 id="an import the reader could not follow names no package"),
     pytest.param("platform/sql.py", [imp(3, "sqlmodelx")],
                  [message("platform/sql.py", 3, "platform/", "platform", "sqlmodelx")],
                  id="a package is matched by its whole top-level name"),

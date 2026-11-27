@@ -69,6 +69,22 @@ def test_a_tsconfig_added_reads_the_files_it_governs_afresh(tmp_path):
     assert read(tmp_path)[0][0].imports[0].module == ("src", "core", "m")
 
 
+def test_a_tsconfig_removed_reads_the_files_it_governed_afresh(tmp_path):
+    project(tmp_path)
+    read(tmp_path)
+    (tmp_path / "p" / "tsconfig.json").unlink()
+    found, parsed = read(tmp_path)
+    assert (parsed, found[0].imports[0].module) == (2, ("@x/m",))
+
+
+def test_a_nearer_tsconfig_added_reads_afresh_only_the_files_below_it(tmp_path):
+    project(tmp_path)
+    first, _ = read(tmp_path)
+    (tmp_path / "p" / "src" / "core" / "tsconfig.json").write_text("{}")
+    found, parsed = read(tmp_path)
+    assert (parsed, found[0]) == (1, first[0])
+
+
 def test_the_two_readers_keep_their_entries_apart_in_one_cache_folder(tmp_path):
     project(tmp_path)
     reads = ReadCache(FileSystem(), tmp_path / "cache", tmp_path / "code")

@@ -324,7 +324,7 @@ def named(language: Path) -> set[tuple[str, str]]:
 
 
 def test_every_language_xarch_ships_names_a_reader():
-    assert LANGUAGES and {path.stem for path in LANGUAGES} <= {reader.LANGUAGE for reader in wiring.READERS}
+    assert LANGUAGES and {path.stem for path in LANGUAGES} <= set(wiring.READERS)
 
 
 def test_every_format_word_is_one_some_language_gives():

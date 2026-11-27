@@ -79,6 +79,7 @@ APP = [
            module_functions=("make",), named=frozenset({"Doc", "make", "Repo"}), lines=12),
     source("modules/docs/application/ports/repo.py", imp(1, "typing", "Protocol"),
            replace(imp(3, "app.modules.docs.domain.doc", "Doc"), type_only=True),
+           replace(imp(4, "app.modules.docs.domain.gone", "Gone"), unresolved=True),
            classes=(Class(2, "Repo", bases=(("typing", "Protocol"),), interface=True),)),
     source("modules/docs/application/services/publish.py", imp(1, "app.modules.docs.domain", "doc"),
            imp(2, "app.modules.docs.domain.doc", "Doc"), imp(3, "app.platform", "db"),

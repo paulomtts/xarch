@@ -113,6 +113,8 @@ def accepting(name: str) -> object:
     pytest.param("type-only", PORTS, "import", [3], PROFILE, None, id="type-only"),
     pytest.param("type-only", PORTS, "imported-name", [3], PROFILE, None, id="type-only: of a name an import takes"),
     pytest.param("type-only", DOMAIN, "import", [], PROFILE, None, id="type-only: no import made when the code runs"),
+    pytest.param("unresolved", PORTS, "import", [4], PROFILE, None, id="unresolved: an import the reader could not follow"),
+    pytest.param("unresolved", DOMAIN, "import", [], PROFILE, None, id="unresolved: no import the reader followed"),
     pytest.param("immutable", DOMAIN, "class", [9, 9], PROFILE, None,
                  id="immutable: a class the reader says is an immutable record"),
     pytest.param("receiver", DOMAIN, "callback", [16], PROFILE, None, id="receiver"),

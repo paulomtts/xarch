@@ -179,6 +179,7 @@ FIELDS: dict[str, str] = {
     "relative": "whether an import is named from the importing file's own folder",
     "standard": "whether an import names the standard library",
     "type-only": "whether an import is made only for the type checker, never when the code runs",
+    "unresolved": "whether an import names what the reader could not follow, which the enforcement section lists",
     "on-own-object": "whether a method is called on the object itself or on something it holds",
     "top-level": "whether a function is defined at the top level, in no class",
     "forwards": "whether a method only passes its arguments on to one call",
@@ -217,7 +218,8 @@ KINDS: tuple[Kind, ...] = (
                                        "exceptions-only": (*_CLASS_EXCEPTION, "function"), "lines": ("file.lines",)}),
     Kind("names-mentioned", "every name the file mentions, annotations included, as one fact at line 0", ("line", "mentions"),
          needs=("named",)),
-    Kind("import", "each import as written", ("line", "path", "written", "relative", "standard", "type-only"),
+    Kind("import", "each import as written", ("line", "path", "written", "relative", "standard", "type-only",
+                                              "unresolved"),
          needs=_IMPORT, field_needs={"relative": ("import.relative",), "standard": ("import.standard",),
                                      "type-only": ("import.type_only",)}, verb="import"),
     Kind("imported-name", "each name an import takes, its path what the import names and the name (that alone for "
@@ -302,6 +304,8 @@ FILTERS: tuple[Filter, ...] = (
            ("standard",)),
     Filter("type-only", "the import is made only for the type checker, never when the code runs, as the "
                         "language's reader says", FACT, ("type-only",)),
+    Filter("unresolved", "the reader could not follow the import to a file or a package, and the enforcement section "
+                         "lists it", FACT, ("unresolved",)),
     Filter("reserved", "the top-level package the import names is one `reserved` lists", FACT, ("path",)),
     Filter("listed-by-another-part", "the top-level package the import names is in the `imports.libraries` of a part other "
                                      "than the file's", FACT, ("path",), side=APP_SIDE),

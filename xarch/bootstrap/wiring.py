@@ -3,10 +3,11 @@ the modules that wrap it."""
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 from xarch.modules.layout.adapters.fs_disk import FsDisk
 from xarch.modules.layout.adapters.spec_skeleton import SpecSkeleton as LayoutSkeleton
@@ -71,9 +72,23 @@ from xarch.platform.yaml_writer import YamlWriter
 BUNDLED = PackageData("xarch", "architectures")
 """Where the bundled profiles, their files and the testing presets ship."""
 
-READERS: tuple[type[LanguageReader], ...] = (FsSourceTree, TreeSitterSourceTree)
-"""The readers of the checked source, one per language xarch reads, each naming that language in its own LANGUAGE. A
-profile's language chooses among them; a second language needs only its reader in this tuple."""
+def _fs_source_tree(fs: FileSystem, reads: ReadCache) -> LanguageReader:
+    """The reader built on the standard library's own parser."""
+    return FsSourceTree(fs, reads)
+
+
+def _tree_sitter_source_tree(fs: FileSystem, reads: ReadCache,
+                             grammars: Callable[[], tuple[Any, Any]] | None = None) -> LanguageReader:
+    """The reader that reads the project's settings files too, handed the reader of JSONC they are written in, with
+    the parsers grammars builds (None: its own, from the extra)."""
+    return TreeSitterSourceTree(fs, reads, JsoncReader(), grammars)
+
+
+READERS: dict[str, Callable[[FileSystem, ReadCache], LanguageReader]] = {
+    FsSourceTree.LANGUAGE: _fs_source_tree, TreeSitterSourceTree.LANGUAGE: _tree_sitter_source_tree}
+"""How the reader of each language xarch reads is built, by the language its own LANGUAGE names, over a file system
+and the cache its reads are kept in. A profile's language chooses among them; a second language needs only its
+reader's builder here."""
 RUNTIME = InterpreterRuntime
 """What that language says of itself (its standard library, reserved words and the names it binds before any code),
 as the interpreter running xarch says it, for a language whose data file gives `standard: interpreter`; a language
@@ -99,11 +114,9 @@ class _Controllers:
 
 def _trees(fs: FileSystem, cache: Path | None) -> SourceTrees:
     """A reader per language xarch reads, built over one file system, each reader keeping what it read in cache
-    (None: nothing); the reader that reads the project's settings files is handed the reader of JSONC they are
-    written in."""
+    (None: nothing)."""
     reads = ReadCache(fs, cache, CODE)
-    return SourceTrees(fs, {reader.LANGUAGE: reader(fs, reads, JsoncReader()) if issubclass(reader, TreeSitterSourceTree)
-                            else reader(fs, reads) for reader in READERS})
+    return SourceTrees(fs, {language: build(fs, reads) for language, build in READERS.items()})
 
 
 def _build_reader(tree: SourceTree) -> ReaderController:

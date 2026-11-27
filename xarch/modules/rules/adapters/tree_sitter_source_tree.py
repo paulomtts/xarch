@@ -72,8 +72,11 @@ prefix before it, each target with `*` replaced by what it matched followed as a
 that finds a file wins); against baseUrl alone; a `#` specifier against package.json's imports; one naming the
 package's own name against its exports (a target or conditions with no subpath standing for `.`); keys of either
 exact or with one `*`, longest prefix first, a target a `./` path followed as a relative specifier is, a name a
-package, an array tried in order, and conditions tried as types, import, node, then default (the conditions tsc's
-NodeNext resolution takes for an ESM import). A file found is an import of that file, not relative, named by its
+package, an array tried in order, and conditions tried in the order the object writes its keys, each of types,
+import, node and default taken and any other passed over, the next one tried when a target finds no file, as tsc
+walks them (the conditions its NodeNext resolution takes for an ESM import; node is taken under moduleResolution
+bundler too, where tsc would pass it over, so such a project's import with a node condition before the one tsc takes
+is followed to the node target). A file found is an import of that file, not relative, named by its
 steps from the project folder, bound as a relative import that climbs out of its root is. A specifier a key matches
 but whose targets find no file (built output, `./dist/x.js`, which the reader cannot map back to its source), one of
 the package's own name that its exports do not resolve, and every bare one not of the standard library of a file
@@ -291,9 +294,9 @@ _PREFIXED = frozenset({"node:sea", "node:sqlite", "node:test"})
 """The builtins Node has only by their node: name: written without it, each is a package of the registry."""
 _ADDED = (".ts", ".tsx", ".d.ts")
 """The endings added, in order, to a path an import writes with none."""
-_CONDITIONS = ("types", "import", "node", "default")
-"""The conditions of a target of package.json's imports or exports, in the order they are tried: those tsc's NodeNext
-resolution takes for an ESM import."""
+_CONDITIONS = frozenset({"types", "import", "node", "default"})
+"""The conditions of a target of package.json's imports or exports that are taken, each in the order the object
+writes it: those tsc's NodeNext resolution takes for an ESM import."""
 _TSCONFIG, _PACKAGE = "tsconfig.json", "package.json"
 """The settings files that govern a file: the nearest of each at or above its folder, up to the project folder."""
 _MENTIONS = frozenset({"identifier", "type_identifier", "shorthand_property_identifier"})
@@ -558,7 +561,7 @@ class _Settings:
         if content is None:
             return None
         try:
-            document = self._jsonc.read(content.decode("utf-8").removeprefix("\ufeff"))
+            document = self._jsonc.read(content.decode("utf-8"))
         except ValueError as e:
             raise _Unfollowable from e
         if not isinstance(document, dict):
@@ -957,8 +960,8 @@ def _mapped(keys: Any, specifier: str, standard: frozenset[str], places: _Places
 def _conditional(target: Any, star: str, standard: frozenset[str], places: _Places,
                  folder: tuple[str, ...]) -> _Target | None:
     """What a target of package.json's imports or exports names, its `*` replaced: a `./` path the file it finds, a
-    name a package; an array each in order, and conditions those of _CONDITIONS in that order, the first that finds
-    one; None when none does."""
+    name a package; an array each in order, and conditions each of its own keys in the order written that is one of
+    _CONDITIONS, the first that finds one; None when none does."""
     if isinstance(target, str):
         written = target.replace("*", star)
         if written.startswith("./"):
@@ -969,8 +972,8 @@ def _conditional(target: Any, star: str, standard: frozenset[str], places: _Plac
         return next((found for item in target
                      if (found := _conditional(item, star, standard, places, folder)) is not None), None)
     if isinstance(target, dict):
-        return next((found for condition in _CONDITIONS if condition in target
-                     and (found := _conditional(target[condition], star, standard, places, folder)) is not None), None)
+        return next((found for condition, value in target.items() if condition in _CONDITIONS
+                     and (found := _conditional(value, star, standard, places, folder)) is not None), None)
     return None
 
 

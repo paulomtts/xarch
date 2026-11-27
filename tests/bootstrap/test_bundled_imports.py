@@ -55,11 +55,11 @@ parts follow its architecture.yaml, so the adapters' list holds the TypeScript r
 tree_sitter_typescript too."""
 RULES = {
     ("cli", "may"): (12, "d1f8b82a5aad14d4"), ("cli", "must"): (1, "cb8bbbfa024c046c"),
-    ("cli", "libraries"): (24, "ae1fba4a77503d1a"),
+    ("cli", "libraries"): (24, "0abebd1a8f5a125d"),
     ("web", "may"): (12, "f3ce8e2f0861c5a2"), ("web", "must"): (1, "cb8bbbfa024c046c"),
-    ("web", "libraries"): (24, "058402903c045a47"),
+    ("web", "libraries"): (24, "cd875919dfe94153"),
     ("architecture.yaml", "may"): (15, "8d51891e5aa618dc"), ("architecture.yaml", "must"): (1, "cb8bbbfa024c046c"),
-    ("architecture.yaml", "libraries"): (30, "ca068c13336746bd"),
+    ("architecture.yaml", "libraries"): (30, "c34903e775c12049"),
 }
 """For each profile and key of the group: how many rules it expands to, and the first 16 hex digits of the SHA-256 of
 their checks text before the change. The rules come in the order of the parts, which became the folder tree's reading

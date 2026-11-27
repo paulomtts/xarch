@@ -7,8 +7,10 @@ from typing import Any
 
 class JsoncReader:
     def read(self, text: str) -> Any:
-        """The document the text holds, its `//` and `/* */` comments outside strings and its commas before a `}` or
-        a `]` dropped; raises ValueError if it is no JSON then."""
+        """The document the text holds, a leading byte-order mark, its `//` and `/* */` comments outside strings and
+        its commas before a `}` or a `]` dropped (a block comment read as the line breaks it holds, so that an error
+        is at the line the text has it on); raises ValueError if it is no JSON then."""
+        text = text.removeprefix("\ufeff")
         kept: list[str] = []
         comma: int | None = None
         at, end = 0, len(text)
@@ -27,8 +29,9 @@ class JsoncReader:
                 continue
             if text.startswith("/*", at):
                 found = text.find("*/", at + 2)
-                at = end if found < 0 else found + 2
-                kept.append(" ")
+                closing = end if found < 0 else found + 2
+                kept.append("".join(character if character in "\r\n" else " " for character in text[at:closing]))
+                at = closing
                 continue
             if character in "}]" and comma is not None:
                 kept[comma] = ""

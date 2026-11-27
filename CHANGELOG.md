@@ -17,6 +17,9 @@ All notable changes to this project are written here. The format follows
   extra `xarch[typescript]`; without the extra a TypeScript profile is refused, saying how to install it. It follows
   imports through tsconfig `extends`, `baseUrl` and `paths` and package.json `imports` and self-reference, and lists
   every import it cannot follow as tsc would as `unresolved`.
+- An import carries the field `unresolved` when its reader could not follow it, a filter a check may keep or skip;
+  `imports.libraries` skips such an import, which names no package and is listed in the enforcement section instead.
+  No reader of Python writes one that is not relative, so no Python finding changes.
 
 ### Changed
 

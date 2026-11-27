@@ -291,8 +291,11 @@ does not type-check that file, and editors resolve it with the nearest config to
 **package.json `imports` (`#x`).**
 - **Which package.json.** The nearest `package.json` at or above the importing file, up to the project folder.
 - **Matching.** Its `imports` keys are exact or carry one `*`, longest prefix first.
-- **Targets.** A target is a string, or a conditions object whose keys are tried in the order `types`, `import`,
-  `node`, `default` (my call: the conditions tsc's NodeNext resolution takes for an ESM import). Nested objects are
+- **Targets.** A target is a string, or a conditions object whose own keys are walked in the order the object writes
+  them, each of `types`, `import`, `node` and `default` taken and any other passed over, the next tried when a target
+  finds no file, as tsc walks them (the conditions tsc's NodeNext resolution takes for an ESM import; `node` is taken
+  under `moduleResolution: bundler` too, where tsc would pass it over). *Corrected during implementation: this first
+  said the keys are tried in the fixed order `types`, `import`, `node`, `default`, which is not what tsc does.* Nested objects are
   read the same way, and an array is tried in order. A target that names a package (no `./`) is read as that package.
   A `./` target is resolved as a relative specifier (with `.js` to `.ts`). A `./dist/x.js` with no source beside it
   finds no file and is `unresolved`, since the reader cannot map built output back to its source.
@@ -894,7 +897,8 @@ Settled as builder's call or mine, listed so nothing is silently decided:
   - a package `extends` is followed only through `node_modules/<target>` or `<package>/tsconfig.json`, never an
     `exports` map;
   - an unfollowable chain marks every bare import it governs unresolved;
-  - `imports` conditions are tried in the order `types`, `import`, `node`, `default`;
+  - `imports` conditions are walked in the object's own key order, taking `types`, `import`, `node` and `default`
+    (corrected during implementation from a fixed order);
   - `rootDirs`, `moduleSuffixes`, project references and outside packages' `exports`/`typesVersions` are not read;
   - the settings are found by the adapter itself, with no port change (A6);
   - JSONC goes in `platform/`.

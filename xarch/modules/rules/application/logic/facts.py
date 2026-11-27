@@ -102,6 +102,7 @@ _FORWARDS = frozenset({"forwards"})
 _DOC = frozenset({"doc"})
 _PUBLIC = frozenset({"public"})
 _TYPE_ONLY = frozenset({"type-only"})
+_UNRESOLVED = frozenset({"unresolved"})
 
 
 def facts_of(app: Iterable[SourceFile], tests: Iterable[SourceFile], profile: Profile, root: str,
@@ -211,7 +212,8 @@ def _facts(kind: str, read: Read, profile: Profile, cache: Placements, defined: 
                          for c in file.callbacks)
         case "import":
             return tuple(Fact("import", i.line, i.module, traits=_TRAITS[i.relative, i.standard, False]
-                              | (_TYPE_ONLY if i.type_only else frozenset()),
+                              | (_TYPE_ONLY if i.type_only else frozenset())
+                              | (_UNRESOLVED if i.unresolved else frozenset()),
                               text=i.written) for i in file.imports)
         case "imported-name":
             return tuple(_imported(file))

@@ -196,7 +196,7 @@ REACHED = {"quantifier": MUST_BE_REACHED, "targets": EXISTING, "facts": ("class"
                  id="a filter a link passes that applies to only some of the kinds of link"),
     pytest.param({"keep": c("sunny"), "mode": "fial", "sayings": say("{weather}")},
                  ["keep: no filter is named 'sunny': write one of test, tiered, placed, package-file, mirrors-a-part, "
-                  "may-import-everything, below, beside, relative, standard, type-only, reserved, "
+                  "may-import-everything, below, beside, relative, standard, type-only, unresolved, reserved, "
                   "listed-by-another-part, app-package, own-code, takes-a-name, on-own-object, public, special, named, "
                   "fake-named, top-level, "
                   "forwards, has-parameter, parameter-has-default, parameter-annotated, returns-annotated, "

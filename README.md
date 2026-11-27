@@ -316,7 +316,9 @@ read with or without `.json`, or a package in `node_modules`, as written, with `
 its `paths` (replaced whole by a config that sets them; the longest prefix before the `*` wins, an exact key over any
 pattern, and the first target that finds a file), read from `baseUrl` when it is set, else from the folder of the
 config that writes them, and `baseUrl` alone; then against the nearest `package.json`: its `imports` for a `#`
-specifier (a target a string, an array tried in order, or conditions tried as `types`, `import`, `node`, `default`)
+specifier (a target a string, an array tried in order, or conditions walked in the order the object writes them,
+taking `types`, `import`, `node` and `default` and passing over any other, the next tried when one finds no file, as
+tsc does; `node` is taken under `moduleResolution: bundler` too, where tsc passes it over)
 and, for a specifier naming the package's own `name`, its `exports` by the same rules. A file found is an import of
 that file, named from the project folder; anything else is an outside package. Listed `unresolved` instead, never read
 as a package: a `paths` or `imports` target with no source file (built output, `./dist/x.js`); every bare import not of
@@ -518,7 +520,8 @@ runs, carries the field `type-only` (the fact `import.type_only`; Python's reade
 an `if TYPE_CHECKING:` or `if typing.TYPE_CHECKING:`, not its `else`), so a check that reads `import`,
 `imported-name` or `import-into-app` may keep only those (`keep: [type-only]`) or skip them (`keep: [not type-only]`),
 and a closure may follow only the imports made when the code runs (`must_not_reach: {targets: ..., through:
-import-into-app, through_only: [not type-only]}`). A class carries its
+import-into-app, through_only: [not type-only]}`). An import the reader could not follow (one listed in the
+enforcement section) carries the field `unresolved`, and names no package: `imports.libraries` skips it. A class carries its
 `bases` (the fact `class.bases`): each base it names, read through the import that binds it (an alias by the name it
 was imported as) or as a class of its own file, then the bases of each class the project defines, in the app or in
 the tests, however far; the filter `extends: <pattern>` holds of a class one of those matches by its name, so
