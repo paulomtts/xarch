@@ -127,3 +127,12 @@ supplies:
   import.mentioned: exact
   comment: exact
   comment.doc: exact
+  use: exact
+  call: exact
+  call.positional: exact
+  call.type_arguments: exact
+  call.function: exact
+  method_call: exact
+  parameter_call: exact
+  callback: {partial: "a parameter annotated by a type alias or an interface that is callable is not marked annotated as a callable"}
+  named: exact

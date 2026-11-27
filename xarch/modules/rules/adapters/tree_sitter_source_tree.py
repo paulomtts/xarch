@@ -28,11 +28,11 @@ of the text: `import x from "m"` takes `default`, bound to x (an alias of `defau
 takes a and b, b bound to c; `import * as ns from "m"`, `import "m"`, `import x = require("m")` and `export * as ns
 from "m"` take the module whole; `export { a } from "m"` takes a, and an alias there is the name it passes a on as;
 `export * from "m"` takes every name m makes public, written `*`; `import("m")`, and a call `require("m")` where no
-scope binds require (a parameter, a declaration, a catch clause or an import of the name; a `declare` binds nothing),
-take the module whole. A call of either whose argument is not a string (or a template with no substitution) imports
-what it computes: its module is empty, its text the call as written, and it is unresolved. Statements written
-`import type` or `export type` are type-only; in `import { type A, B } from "m"` the names marked `type` are a second,
-type-only import at the same line, after the one of the rest, and when every name is marked there is only that one.
+scope binds require as a value (as scopes are read below), take the module whole. A call of either whose argument is
+not a string (or a template with no substitution) imports what it computes: its module is empty, its text the call as
+written, and it is unresolved. Statements written `import type` or `export type` are type-only; in
+`import { type A, B } from "m"` the names marked `type` are a second, type-only import at the same line, after the one
+of the rest, and when every name is marked there is only that one.
 No name an import takes is withheld: what a file passes on is public.
 
 A specifier written `./`, `../`, `.` or `..` is followed on the file system from the importing file's folder, its
@@ -60,8 +60,57 @@ The names an import takes that the file never mentions are kept as unmentioned, 
 taken: a name whose bound name no identifier or type outside an import statement and an export list mentions, and
 every name an `export ... from` takes, which binds none in the file. A whole-module import, and `export *`, take none.
 
-Every walk of the tree is iterative, by tree-sitter's cursor, so that a deeply nested expression never exhausts
-Python's stack.
+A name is read as TypeScript scopes it, through the innermost scope that binds it: a block (a statement block, a
+`for` head, a catch clause, a switch body, an enum body), which binds its `let` and `const` declarations and the
+functions and classes it declares; a function, arrow, method, or a signature or function type, which binds its
+parameters and every `var` of its body; a class, interface or type alias, which binds its type parameters (and a class
+or function expression its own name); a namespace, by its block; then the file. A class body binds no name its
+methods read, since a member is read only on its object. A declaration binds through its whole scope, before it as
+after it, and a `declare` binds nothing. Each scope binds a name once in each of two spaces: an interface, a type alias
+and a type parameter bind a type, a variable, parameter or function a value, and an import, a class, an enum and a
+namespace both; a name written where a type is read (`let v: X`) is looked up among types, any other among values.
+A name reaches what an import binds it to only when that scope binds it by the import and nothing else (a second,
+different binding, or an assignment to it, makes it reach nothing): a name of the app by the root's name, the steps
+of the file below the root and the name (from the project folder for an import written relative that climbs out of
+the root), bound none of its steps, since a relative import names none of them from the top; an outside name by its
+package, the steps below it and the name, each of them bound; a whole module by its steps alone; an import that is
+unresolved, nothing. The one declaration followed is a plain rebinding, `const x = y` or `let x = y` with a bare name
+on each side: x reaches what y reaches, read from the scope of x outwards (a ring of them reaching nothing);
+destructuring is never followed. A name no scope binds that the reader is handed as one the language binds without
+an import (the data file's builtins) reaches the global namespace, ("globalThis", name), bound none of its steps, and
+`globalThis.x` is ("globalThis", "x").
+
+A use is every name read, in code or in a type, called or not, with the chain of members read on it, `a.b.c` once as
+the whole chain (`a["b"]`, with a string written whole, reads as `a.b`, and `a!.b` as `a.b`), and the name of a JSX
+element (`<Foo />`, `<ui.Button />`; a lowercase one is the platform's own element and no name); a name a declaration
+binds, a property's key and a name an assignment rebinds are not read, nor is a name of an export list. A member read
+by a computed name on what an import binds (`ns[key]`) is also the use ("globalThis", "Reflect", "get"), bound none,
+whose subject is what that object reaches, since that is what the read means. A call's callee records as its subject
+what its first argument reaches through an import, when it reaches one.
+
+A call is each call or `new` whose callee reaches what an import binds, a tagged template being no call: its
+arguments in order, each what it reaches through an import or None (a literal, `undefined` included, or any other
+expression), but those spread (`...xs`), which make it unpacked; its literal arguments as written, each by its place
+from 0 up to the first one spread: a string with its quotes, a template with no substitution, a number, a signed
+number, true, false, null and undefined; its type arguments (`f<T, U>()`) in order, each what a type name reaches
+through an import or None; no keyword argument, since TypeScript passes none by name; and the function of the top
+level it sits in, however deep: the outermost function declaration, method of a class, or top-level `const f` whose
+value is an arrow or a function expression ("" at the top level). A call whose callee is a member and reaches no import
+is a method call by the member's name, with its literals and function as a call holds them, held when the chain of
+members it is read on starts from `this` inside a method of a class, or an arrow in one (a function nested in it binds
+`this` anew). A method call on a parameter itself, `p.read()`, is also a parameter call, and a call of a parameter by
+its bare name a callback, each only when the nearest scope that binds the name binds it as a parameter and nothing
+else, and nothing assigns to it: a callback names the function whose parameter it is (its own name, else the name of
+the variable it is the value of, else <anonymous>), is never a receiver, since TypeScript has none, and is annotated as
+a callable when its annotation is a function type written in place or Function, alone, in parentheses or in a union;
+an alias or an interface that is callable is not read so (callback is partial).
+
+A file names (named) every name its text mentions: each identifier, type name and property name, an import's and an
+export list's included.
+
+Every walk of the tree is iterative, by tree-sitter's cursor or by a stack that hands each node its parent (tree-sitter
+finds a node's parent only by walking down from the root), so that a deeply nested expression never exhausts Python's
+stack, nor takes time that grows with the square of its depth.
 
 With a cache folder and the folder of the reader's own code, each file read is kept there, keyed as FsSourceTree keys
 it, with the names the language binds without an import too, and with the versions of tree-sitter and its grammars in
@@ -75,7 +124,7 @@ import bisect
 import json
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -85,7 +134,7 @@ from xarch.kernel.placement import Marks
 from xarch.kernel.source import Import, Unparsable
 from xarch.modules.rules.adapters.read_cache import Looked, ReadCache
 from xarch.modules.rules.domain.errors import ReaderUnavailable
-from xarch.modules.rules.domain.parsed import Comment, SourceFile
+from xarch.modules.rules.domain.parsed import Call, Callback, Comment, MethodCall, ParameterCall, SourceFile, Use
 from xarch.platform.filesystem import FileSystem
 from xarch.profile_values.language import InterfaceMark, RecordMark
 from xarch.profile_values.testing import TableForm, TestForm
@@ -114,22 +163,48 @@ _PREFIXED = frozenset({"node:sea", "node:sqlite", "node:test"})
 """The builtins Node has only by their node: name: written without it, each is a package of the registry."""
 _ADDED = (".ts", ".tsx", ".d.ts")
 """The endings added, in order, to a path an import writes with none."""
-_FUNCTIONS = frozenset({"function_declaration", "generator_function_declaration", "function_expression",
-                        "generator_function", "arrow_function", "method_definition", "program"})
-"""The nodes a `var` declaration binds its names in."""
-_BLOCKS = _FUNCTIONS | {"statement_block", "for_statement", "for_in_statement", "switch_body", "class_body"}
-"""The nodes a `let`, `const`, function or class declaration binds its name in."""
-_PATTERNS = {"object_pattern": "", "array_pattern": "", "rest_pattern": "", "pair_pattern": "value",
-             "assignment_pattern": "left", "object_assignment_pattern": "left"}
-"""The patterns a bound name may sit in, with the field of the pattern it binds in ("": any)."""
-_OWN = {"arrow_function": "parameter", "catch_clause": "parameter", "for_in_statement": "left",
-        "function_expression": "name", "generator_function": "name", "class": "name"}
-"""The nodes that bind a name in themselves, with the field the name is written in."""
-_DECLARATIONS = frozenset({"function_declaration", "generator_function_declaration", "class_declaration",
-                           "abstract_class_declaration"})
-"""The declarations that bind their name in the block they are in."""
 _MENTIONS = frozenset({"identifier", "type_identifier", "shorthand_property_identifier"})
 """The nodes that mention a name."""
+_NAMED = _MENTIONS | {"property_identifier", "shorthand_property_identifier_pattern"}
+"""The nodes whose text is a name the file mentions (named)."""
+_GLOBAL = "globalThis"
+"""The namespace a name the language binds without an import is read in, and the name that reads it."""
+_REFLECTED = (_GLOBAL, "Reflect", "get")
+"""What a member read by a computed name of what an import binds is a use of, as the data file's dynamic_attributes
+names it."""
+_ANONYMOUS = "<anonymous>"
+"""The name of a function written with none, as Node names it in a stack trace."""
+_VALUE, _TYPE = 0, 1
+"""The two spaces a scope binds a name in, values and types."""
+_BOTH = (_VALUE, _TYPE)
+"""Both spaces, for what binds a name as a value and as a type (an import, a class, an enum, a namespace)."""
+_FUNCTIONS = frozenset({"function_declaration", "generator_function_declaration", "function_expression",
+                        "generator_function", "arrow_function", "method_definition", "function_signature",
+                        "method_signature", "abstract_method_signature", "call_signature", "construct_signature",
+                        "function_type", "constructor_type"})
+"""The nodes that bind their parameters, and the `var` declarations of their body, in a scope of their own."""
+_DECLARED = frozenset({"function_declaration", "generator_function_declaration"})
+"""The functions declared as statements, which bind their name in the block they are in."""
+_EXPRESSIONS = frozenset({"arrow_function", "function_expression", "generator_function"})
+"""The functions written as expressions, named after the variable they are the value of."""
+_THIS = frozenset({"function_declaration", "generator_function_declaration", "function_expression",
+                   "generator_function"})
+"""The functions that bind `this` anew, so that a method's `this` does not reach into them."""
+_BLOCKS = frozenset({"statement_block", "for_statement", "for_in_statement", "catch_clause", "switch_body",
+                     "enum_body"})
+"""The nodes that bind their `let` and `const` declarations, and the functions and classes they declare, in a scope
+of their own."""
+_GENERIC = frozenset({"class_declaration", "abstract_class_declaration", "class", "interface_declaration",
+                      "type_alias_declaration"})
+"""The declarations that bind their type parameters, and a class expression its own name, in a scope of their own."""
+_CLASSES = frozenset({"class_declaration", "abstract_class_declaration", "enum_declaration", "internal_module"})
+"""The declarations that bind their name as a value and as a type in the block they are in."""
+_TYPES = frozenset({"interface_declaration", "type_alias_declaration"})
+"""The declarations that bind their name as a type alone in the block they are in."""
+_LITERALS = frozenset({"string", "number", "true", "false", "null", "undefined"})
+"""The nodes of a literal written whole."""
+_CHAINS = frozenset({"member_expression", "subscript_expression", "non_null_expression"})
+"""The nodes a chain of members on a name is made of."""
 
 
 class TreeSitterSourceTree:
@@ -157,7 +232,8 @@ class TreeSitterSourceTree:
 
         def parse(name: str, path: tuple[str, ...], text: str) -> tuple[SourceFile, Looked]:
             places = _Places((root.name, *path[:-1]), root.parent, self._fs, {})
-            read = _parsed(name, path, text, parsers[1] if path[-1].endswith(TSX) else parsers[0], standard, places)
+            read = _parsed(name, path, text, parsers[1] if path[-1].endswith(TSX) else parsers[0], standard, places,
+                           predefined)
             return read, tuple((places.seen or {}).items())
 
         return self._reads.read(self.LANGUAGE, root, paths, handed, self.version(), parse,
@@ -175,7 +251,7 @@ class TreeSitterSourceTree:
     def parsed(self, text: str, standard: frozenset[str], *, private: str, special: str,
                immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = (), language: str = "",
                predefined: frozenset[str] = frozenset()) -> SourceFile:
-        return _parsed("", (), text, self._loaded()[0], standard)
+        return _parsed("", (), text, self._loaded()[0], standard, predefined=predefined)
 
     @staticmethod
     def grammars() -> tuple[Any, Any]:
@@ -250,17 +326,22 @@ class _Places:
 
 
 def _parsed(name: str, path: tuple[str, ...], text: str, parser: Any, standard: frozenset[str],
-            places: _Places | None = None) -> SourceFile:
+            places: _Places | None = None, predefined: frozenset[str] = frozenset()) -> SourceFile:
     source = _Text(text.removeprefix("\ufeff"))
     tree = parser.parse(source.data)
     error = _error(tree.root_node, source) if tree.root_node.has_error else None
     if error is not None:
         return SourceFile(name, path, (), error=error)
     nodes = list(_nodes(tree.root_node))
-    imports, taken = _imports(nodes, source, standard, places)
+    reading = _Reading(source, standard, places)
+    reading.walk(tree.root_node)
+    read = reading.read(predefined)
     mentioned = _mentioned(nodes, source)
-    return SourceFile(name, path, tuple(imports), _comments(tree.root_node, source),
-                      unmentioned=frozenset(key for key, bound in taken if bound not in mentioned),
+    return SourceFile(name, path, read.imports, _comments(tree.root_node, source), calls=read.calls, uses=read.uses,
+                      parameter_calls=read.parameter_calls,
+                      named=frozenset(_written(node, source) for node in nodes if node.type in _NAMED),
+                      callbacks=read.callbacks, method_calls=read.method_calls,
+                      unmentioned=frozenset(key for key, bound in reading.taken if bound not in mentioned),
                       lines=source.lines())
 
 
@@ -325,27 +406,6 @@ def _marked(node: Any) -> bool:
     return any(not child.is_named and child.type == "type" for child in node.children)
 
 
-def _imports(nodes: list[Any], source: _Text, standard: frozenset[str],
-             places: _Places | None) -> tuple[list[Import], list[tuple[tuple[int, str], str]]]:
-    """Each import of the text, in order, and each name an import takes, by the import's line and the name, with the
-    name it binds ("" when it binds none, as a re-export's)."""
-    found: list[Import] = []
-    taken: list[tuple[tuple[int, str], str]] = []
-    bound: frozenset[int] | None = None
-    for node in nodes:
-        if node.type == "import_statement" or (node.type == "export_statement"
-                                               and node.child_by_field_name("source") is not None):
-            found += _statement(node, source, standard, places, taken)
-        elif node.type == "call_expression" and _calls_import(node, source):
-            callee = node.child_by_field_name("function")
-            if callee.type == "identifier":
-                bound = _binders(nodes, source, "require") if bound is None else bound
-                if _in_any(node, bound):
-                    continue
-            found.append(_call(node, source, standard, places))
-    return found, taken
-
-
 def _calls_import(node: Any, source: _Text) -> bool:
     """Whether a call is of `import(...)` or of a bare `require(...)`."""
     callee = node.child_by_field_name("function")
@@ -354,8 +414,9 @@ def _calls_import(node: Any, source: _Text) -> bool:
 
 
 def _statement(node: Any, source: _Text, standard: frozenset[str], places: _Places | None,
-               taken: list[tuple[tuple[int, str], str]]) -> list[Import]:
-    """The imports one import or `export ... from` statement makes, noting each name it takes in taken."""
+               taken: list[tuple[tuple[int, str], str]], binds: list[tuple[str, _Path | None]]) -> list[Import]:
+    """The imports one import or `export ... from` statement makes, noting each name it takes in taken, and in binds
+    each name it binds with what it reaches (None for an import that cannot be followed)."""
     clause = next((child for child in node.named_children if child.type == "import_require_clause"), None)
     specifier = (clause or node).child_by_field_name("source")
     if specifier is None:
@@ -364,6 +425,9 @@ def _statement(node: Any, source: _Text, standard: frozenset[str], places: _Plac
     written = _written(specifier, source)[1:-1]
     module, relative, up, of_standard, unresolved = _target(written, standard, places)
     typed = _marked(node)
+    base = _reached_by(written, module, relative, up, unresolved, places)
+    if clause is not None:
+        binds += [(_written(child, source), base) for child in clause.named_children if child.type == "identifier"]
 
     def made(names: tuple[str, ...] | None, aliases: tuple[tuple[str, str], ...] = (), type_only: bool = typed,
              every: bool = False) -> Import:
@@ -380,6 +444,8 @@ def _statement(node: Any, source: _Text, standard: frozenset[str], places: _Plac
                     named.append(("default", _written(part, source), False))
                 elif part.type == "namespace_import":
                     whole.append(made(None))
+                    binds += [(_written(child, source), base) for child in part.named_children
+                              if child.type == "identifier"]
                 elif part.type == "named_imports":
                     named += _specifiers(part, "import_specifier", source)
         elif child.type == "export_clause":
@@ -397,7 +463,24 @@ def _statement(node: Any, source: _Text, standard: frozenset[str], places: _Plac
             found.append(made(tuple(name for name, _ in names),
                               tuple((name, alias) for name, alias in names if alias != name), type_only))
             taken += [((line, name), "" if exporting else alias) for name, alias in names]
+    if not exporting:
+        binds += [(alias, None if base is None else _Path((*base.steps, name), base.bound + 1 if base.bound else 0))
+                  for name, alias, _ in named]
     return found + whole
+
+
+def _reached_by(written: str, module: tuple[str, ...], relative: bool, up: int, unresolved: bool,
+                places: _Places | None) -> _Path | None:
+    """What a module an import names reaches: a file of the app by its root's name and its steps below the root (or,
+    for one written relative that climbs out of the root, its steps from the project folder), bound none of them since
+    the import names none from the top; an outside module by its steps, each of them bound; None when it is
+    unresolved."""
+    if unresolved:
+        return None
+    if not written.startswith("."):
+        return _Path(module, len(module))
+    folder = places.folder if places is not None else ()
+    return _Path((*folder[:len(folder) - up], *module) if relative else module, 0)
 
 
 def _specifiers(node: Any, kind: str, source: _Text) -> list[tuple[str, str, bool]]:
@@ -490,61 +573,6 @@ def _child_is(parent: Any, name: str, node: Any) -> bool:
     return child is not None and child.id == node.id
 
 
-def _ancestor(node: Any, kinds: frozenset[str]) -> Any | None:
-    """The nearest node above node of one of the kinds."""
-    node = node.parent
-    while node is not None and node.type not in kinds:
-        node = node.parent
-    return node
-
-
-def _binders(nodes: list[Any], source: _Text, name: str) -> frozenset[int]:
-    """The scopes that bind the name, by their nodes' ids: a function by a parameter, an arrow by its parameter, a
-    catch clause by what it catches, a block (or a function, for `var`) by a declaration, a `for` by what it declares,
-    a function or class expression by its own name, and the file by an import that binds it; a `declare` binds
-    nothing."""
-    found: set[int] = set()
-    for node in nodes:
-        if node.type in ("identifier", "shorthand_property_identifier_pattern") and _written(node, source) == name:
-            scope = _binding_scope(node)
-            if scope is not None:
-                found.add(scope.id)
-    return frozenset(found)
-
-
-def _binding_scope(node: Any) -> Any | None:
-    """The scope a name binds in when it is written where a name is bound, else None."""
-    while node.parent is not None and node.parent.type in _PATTERNS and (
-            not _PATTERNS[node.parent.type] or _child_is(node.parent, _PATTERNS[node.parent.type], node)):
-        node = node.parent
-    parent = node.parent
-    kind = parent.type if parent is not None else ""
-    if kind in ("required_parameter", "optional_parameter") and _child_is(parent, "pattern", node):
-        return parent.parent.parent if parent.parent is not None else None
-    if kind in _OWN and _child_is(parent, _OWN[kind], node):
-        return parent
-    if _ancestor(node, frozenset({"ambient_declaration"})) is not None:
-        return None
-    if kind == "variable_declarator" and _child_is(parent, "name", node):
-        return _ancestor(parent, _FUNCTIONS if parent.parent.type == "variable_declaration" else _BLOCKS)
-    if kind in _DECLARATIONS and _child_is(parent, "name", node):
-        return _ancestor(parent, _BLOCKS)
-    if kind == "import_specifier" and parent.child_by_field_name("alias") is not None:
-        return None if _child_is(parent, "name", node) else _ancestor(parent, frozenset({"program"}))
-    statement = _ancestor(node, frozenset({"import_statement"}))
-    return _ancestor(statement, frozenset({"program"})) if statement is not None else None
-
-
-def _in_any(node: Any, scopes: frozenset[int]) -> bool:
-    """Whether a node lies in one of the scopes, by their nodes' ids."""
-    node = node.parent
-    while node is not None:
-        if node.id in scopes:
-            return True
-        node = node.parent
-    return False
-
-
 def _mentioned(nodes: list[Any], source: _Text) -> frozenset[str]:
     """Every name an identifier or a type mentions outside an import statement and an export list."""
     found: set[str] = set()
@@ -555,3 +583,454 @@ def _mentioned(nodes: list[Any], source: _Text) -> frozenset[str]:
         elif node.type in _MENTIONS and node.start_byte >= skip:
             found.add(_written(node, source))
     return frozenset(found)
+
+
+@dataclass(frozen=True)
+class _Path:
+    """What an import binds a name to: the steps it reaches, and how many of them the import names from the top."""
+    steps: tuple[str, ...]
+    bound: int
+
+
+@dataclass(frozen=True)
+class _Alias:
+    """What a plain rebinding `const x = y` binds x to: whatever the bare name y reaches, read from the scope of x on."""
+    name: str
+
+
+class _Scope:
+    """The names one scope binds, in each of its spaces, to what they reach (None: what no import binds, or a name
+    bound twice to different things); how many times each is bound, which are its function's parameters and which of
+    those are annotated as callables, and the name of the function whose scope it is."""
+
+    def __init__(self, owner: str = ""):
+        self.spaces: tuple[dict[str, _Path | _Alias | None], dict[str, _Path | _Alias | None]] = ({}, {})
+        self.counts: dict[str, int] = {}
+        self.parameters: set[str] = set()
+        self.callables: set[str] = set()
+        self.owner = owner
+
+    def bind(self, name: str, value: _Path | _Alias | None, spaces: tuple[int, ...], parameter: bool = False) -> None:
+        """Binds the name in each of the spaces; a second binding to something else makes it reach nothing."""
+        for space in spaces:
+            names = self.spaces[space]
+            names[name] = value if names.get(name, value) == value else None
+        self.counts[name] = self.counts.get(name, 0) + 1
+        if parameter:
+            self.parameters.add(name)
+
+    def rebind(self, name: str) -> None:
+        """Notes that an assignment rebinds the value the name holds, which then reaches nothing."""
+        self.spaces[_VALUE][name] = None
+        self.counts[name] = self.counts.get(name, 0) + 1
+
+    def parameter(self, name: str) -> bool:
+        """Whether the name is a parameter its function's signature alone binds."""
+        return name in self.parameters and self.counts[name] == 1
+
+
+@dataclass(frozen=True)
+class _At:
+    """Where the walk is: the scopes around it, innermost first; the scope a `let` or `const` binds in and the one a
+    `var` or a parameter binds in; the function or method of the top level it is in ("" at the top level); whether
+    `this` there is the object a method of a class is called on; and whether it is in a `declare`, which binds
+    nothing."""
+    chain: tuple[_Scope, ...]
+    block: _Scope
+    function: _Scope
+    top: str = ""
+    held: bool = False
+    ambient: bool = False
+
+
+@dataclass(frozen=True)
+class _Read:
+    """What the walk of a file read: its imports, and its uses, calls, method calls, parameter calls and callbacks."""
+    imports: tuple[Import, ...]
+    uses: tuple[Use, ...]
+    calls: tuple[Call, ...]
+    method_calls: tuple[MethodCall, ...]
+    parameter_calls: tuple[ParameterCall, ...]
+    callbacks: tuple[Callback, ...]
+
+
+class _Reading:
+    """One walk of a parsed file's tree, by a stack and never by recursion: the scopes it opens and the names each
+    binds, every import, and every name read, call and assignment, each with the scopes around it, read once the
+    whole file has bound its names (a declaration binds through its whole scope, before it as after it)."""
+
+    def __init__(self, source: _Text, standard: frozenset[str], places: _Places | None):
+        self.source, self.standard, self.places = source, standard, places
+        self.module = _Scope()
+        self.binders: set[int] = set()
+        self.taken: list[tuple[tuple[int, str], str]] = []
+        self.imports: list[Import | tuple[Any, tuple[_Scope, ...] | None]] = []
+        self.events: list[tuple[Any, ...]] = []
+        self.rebound: list[tuple[str, tuple[_Scope, ...]]] = []
+        self.subjects: dict[int, tuple[Any, tuple[_Scope, ...]]] = {}
+
+    def walk(self, root: Any) -> None:
+        """Walks the tree from root, every node in the order of the text."""
+        stack: list[tuple[Any, Any | None, _At]] = [(root, None, _At((self.module,), self.module, self.module))]
+        while stack:
+            node, parent, at = stack.pop()
+            inner = self._visit(node, parent, at)
+            if inner is not None:
+                stack.extend((child, node, inner) for child in reversed(node.named_children))
+
+    def _text(self, node: Any) -> str:
+        return _written(node, self.source)
+
+    def _visit(self, node: Any, parent: Any | None, at: _At) -> _At | None:
+        """Reads one node, whose parent the walk hands it (tree-sitter finds a node's parent only by walking down from
+        the root), and gives where the walk is in its children (None: they are not walked)."""
+        kind = node.type
+        if node.id in self.binders or kind in ("export_clause", "jsx_closing_element"):
+            return None
+        if kind == "import_statement" or (kind == "export_statement" and node.child_by_field_name("source") is not None):
+            binds: list[tuple[str, _Path | None]] = []
+            self.imports += _statement(node, self.source, self.standard, self.places, self.taken, binds)
+            for name, path in binds:
+                at.block.bind(name, path, _BOTH)
+            return None
+        if kind == "ambient_declaration":
+            return replace(at, ambient=True)
+        inner = self._opened(node, parent, at)
+        self._declared(node, parent, at, inner)
+        return self._read(node, parent, at, inner)
+
+    def _opened(self, node: Any, parent: Any | None, at: _At) -> _At:
+        """Where the walk is in a node's children: in a scope of its own when the node opens one."""
+        kind = node.type
+        if kind in _FUNCTIONS:
+            scope = _Scope(self._owner(node, parent))
+            method = kind == "method_definition" and parent is not None and parent.type == "class_body"
+            name = node.child_by_field_name("name")
+            top = at.top or (self._text(name) if name is not None and (kind in _DECLARED or method) else "")
+            held = False if kind in _THIS else True if method else at.held
+            return _At((scope, *at.chain), scope, scope, top, held, at.ambient)
+        if kind in _BLOCKS or kind in _GENERIC:
+            scope = _Scope()
+            return replace(at, chain=(scope, *at.chain), block=scope if kind in _BLOCKS else at.block)
+        if kind == "variable_declarator" and not at.top and len(at.chain) == 1:
+            name, value = node.child_by_field_name("name"), node.child_by_field_name("value")
+            if (name.type == "identifier" and value is not None and value.type in _EXPRESSIONS
+                    and parent.children[0].type == "const"):
+                return replace(at, top=self._text(name))
+        return at
+
+    def _owner(self, node: Any, parent: Any | None) -> str:
+        """The name of a function: its own, else that of the variable it is the value of, else none."""
+        name = node.child_by_field_name("name")
+        if name is not None:
+            return self._text(name)
+        if node.type in _EXPRESSIONS and parent is not None and parent.type == "variable_declarator":
+            declared = parent.child_by_field_name("name")
+            if _child_is(parent, "value", node) and declared.type == "identifier":
+                return self._text(declared)
+        return _ANONYMOUS
+
+    def _declared(self, node: Any, parent: Any | None, at: _At, inner: _At) -> None:
+        """Binds the names a node declares in the scope it declares them in, and notes the names it assigns."""
+        kind, field = node.type, node.child_by_field_name
+        if kind == "variable_declarator":
+            name, value = field("name"), field("value")
+            lexical = parent is not None and parent.type == "lexical_declaration"
+            alias = (_Alias(self._text(value)) if lexical and name.type == "identifier" and value is not None
+                     and value.type == "identifier" else None)
+            self._bind(name, at.block if lexical else at.function, at, alias)
+        elif kind in ("required_parameter", "optional_parameter"):
+            pattern = field("pattern")
+            if pattern is not None:
+                self._bind(pattern, at.function, at, parameter=True)
+                if pattern.type == "identifier" and _callable(field("type"), self.source):
+                    at.function.callables.add(self._text(pattern))
+        elif kind == "arrow_function" and field("parameter") is not None:
+            self._bind(field("parameter"), inner.function, at, parameter=True)
+        elif kind == "catch_clause" and field("parameter") is not None:
+            self._bind(field("parameter"), inner.block, at, parameter=False)
+        elif kind == "for_in_statement":
+            declaring = next((child.type for child in node.children if child.type in ("var", "let", "const")), None)
+            if declaring is None:
+                self._assigned(field("left"), at)
+            else:
+                self._bind(field("left"), at.function if declaring == "var" else inner.block, at)
+        elif kind in _DECLARED or kind == "function_signature":
+            self._bind(field("name"), at.block, at)
+        elif kind in ("function_expression", "generator_function", "class") and field("name") is not None:
+            self._bind(field("name"), inner.chain[0], at, spaces=_BOTH if kind == "class" else (_VALUE,), own=True)
+        elif kind in _CLASSES:
+            self._bind(_leftmost(field("name")), at.block, at, spaces=_BOTH)
+        elif kind in _TYPES:
+            self._bind(field("name"), at.block, at, spaces=(_TYPE,))
+        elif kind == "type_parameter":
+            self._bind(field("name"), at.chain[0], at, spaces=(_TYPE,), own=True)
+        elif kind == "enum_body":
+            for member in node.named_children:
+                self._bind(member if member.type == "property_identifier" else member.child_by_field_name("name"),
+                           inner.block, at)
+        elif kind == "import_alias":
+            self._bind(node.named_children[0], at.block, at, spaces=_BOTH)
+        elif kind in ("index_signature", "mapped_type_clause") and field("name") is not None:
+            self.binders.add(field("name").id)
+        elif kind in ("assignment_expression", "augmented_assignment_expression"):
+            self._assigned(field("left"), at)
+        elif kind == "update_expression":
+            self._assigned(field("argument"), at)
+
+    def _bind(self, pattern: Any, scope: _Scope, at: _At, value: _Path | _Alias | None = None,
+              spaces: tuple[int, ...] = (_VALUE,), parameter: bool = False, own: bool = False) -> None:
+        """Binds each name a pattern declares in the scope; in a `declare`, only a parameter or a node's own name is
+        bound."""
+        for name in _names(pattern):
+            self.binders.add(name.id)
+            if not at.ambient or parameter or own:
+                scope.bind(self._text(name), value, spaces, parameter)
+
+    def _assigned(self, pattern: Any, at: _At) -> None:
+        """Notes each bare name an assignment rebinds, with the scopes around it."""
+        for name in _names(pattern):
+            self.binders.add(name.id)
+            self.rebound.append((self._text(name), at.chain))
+
+    def _read(self, node: Any, parent: Any | None, at: _At, inner: _At) -> _At | None:
+        """Notes a name read, a chain of members on one, or a call, and gives where the walk is in the node's
+        children (None: they are read already)."""
+        kind = node.type
+        if kind in ("identifier", "shorthand_property_identifier", "type_identifier"):
+            self.events.append(("use", node, self._text(node), (), _TYPE if kind == "type_identifier" else _VALUE,
+                                at.chain))
+            return None
+        if kind == "nested_type_identifier":
+            base, attrs = _chain(node, self.source)
+            if base.type == "identifier":
+                self.events.append(("use", node, self._text(base), attrs, _TYPE, at.chain))
+            return None
+        if kind == "nested_identifier" and parent is not None and parent.type == "import_alias":
+            base, attrs = _chain(node, self.source)
+            self.events.append(("use", node, self._text(base), attrs, _VALUE, at.chain))
+            return None
+        if kind in ("jsx_opening_element", "jsx_self_closing_element"):
+            name = node.child_by_field_name("name")
+            if name is not None and name.type == "identifier" and not self._text(name)[:1].isupper():
+                self.binders.add(name.id)
+            return inner
+        if kind in _CHAINS:
+            if parent is not None and _continues(parent, node):
+                return inner
+            base, attrs = _chain(node, self.source)
+            if base.type == "identifier" and attrs:
+                self.events.append(("use", node, self._text(base), attrs, _VALUE, at.chain))
+                return None
+            if kind == "subscript_expression":
+                base, attrs = _chain(node.child_by_field_name("object"), self.source)
+                if base.type == "identifier":
+                    self.events.append(("dynamic", node, self._text(base), attrs, at.chain))
+            return inner
+        if kind in ("call_expression", "new_expression"):
+            self._called(node, at)
+        return inner
+
+    def _called(self, node: Any, at: _At) -> None:
+        """Notes a call or a `new`, and the import a call of `import(...)` or of a bare `require(...)` may make; a
+        tagged template is no call."""
+        callee = node.child_by_field_name("function" if node.type == "call_expression" else "constructor")
+        arguments = node.child_by_field_name("arguments")
+        if node.type == "call_expression" and _calls_import(node, self.source):
+            self.imports.append((node, at.chain if callee.type == "identifier" else None))
+        if callee is None or callee.type == "import" or (arguments is not None and arguments.type == "template_string"):
+            return
+        values = tuple(child for child in arguments.named_children if child.type != "comment") if arguments else ()
+        typed = node.child_by_field_name("type_arguments")
+        types = tuple(child for child in typed.named_children if child.type != "comment") if typed else ()
+        if values and values[0].type != "spread_element":
+            self.subjects[callee.id] = (values[0], at.chain)
+        self.events.append(("call", node, callee, values, types, at))
+
+    def read(self, predefined: frozenset[str]) -> _Read:
+        """What the walk read, each name looked up in the scopes around it once every scope has bound its names; a
+        name no scope binds that is in predefined is read in the global namespace."""
+        for name, chain in self.rebound:
+            scope = next((scope for scope in chain if name in scope.spaces[_VALUE]), None)
+            if scope is not None:
+                scope.rebind(name)
+        imports = tuple(item if isinstance(item, Import) else _call(item[0], self.source, self.standard, self.places)
+                        for item in self.imports
+                        if isinstance(item, Import) or item[1] is None or _find(item[1], "require", _VALUE) is None)
+        uses: list[Use] = []
+        calls: list[Call] = []
+        methods: list[MethodCall] = []
+        parameters: list[ParameterCall] = []
+        callbacks: list[Callback] = []
+        for event in self.events:
+            line = self.source.place(event[1].start_byte)[0]
+            if event[0] == "use":
+                _, node, name, attrs, space, chain = event
+                reached, bound = _reach(chain, name, attrs, space, predefined)
+                if reached is not None:
+                    subject = self.subjects.get(node.id)
+                    uses.append(Use(line, reached, bound, self._ref(*subject) if subject is not None else None))
+            elif event[0] == "dynamic":
+                subject = _reach(event[4], event[2], event[3], _VALUE, frozenset())[0]
+                if subject is not None:
+                    uses.append(Use(line, _REFLECTED, 0, subject))
+            else:
+                self._call_read(line, *event[2:], calls, methods, parameters, callbacks)
+        return _Read(imports, tuple(uses), tuple(calls), tuple(methods), tuple(parameters), tuple(callbacks))
+
+    def _call_read(self, line: int, callee: Any, values: tuple[Any, ...], types: tuple[Any, ...], at: _At,
+                   calls: list[Call], methods: list[MethodCall], parameters: list[ParameterCall],
+                   callbacks: list[Callback]) -> None:
+        """Reads one call: a Call when an import binds its callee, else a method call of a member, a parameter call
+        of a parameter's member, or a callback of a parameter called by its bare name."""
+        chain = at.chain
+        func = self._ref(callee, chain)
+        unpacked = any(value.type == "spread_element" for value in values)
+        refs = tuple(self._ref(value, chain) for value in values if value.type != "spread_element")
+        literals = _literals(values, self.source)
+        typed = tuple(self._ref(value, chain, _TYPE) for value in types)
+        if func is not None:
+            calls.append(Call(line, func, refs, (), unpacked, (), literals, at.top, typed))
+        elif callee.type == "member_expression":
+            base = _chain(callee, self.source)[0]
+            member, of = self._text(callee.child_by_field_name("property")), callee.child_by_field_name("object")
+            methods.append(MethodCall(line, member, base.type == "this" and at.held, (), literals, at.top))
+            if of.type == "identifier" and _parameter(chain, self._text(of)) is not None:
+                parameters.append(ParameterCall(line, self._text(of), member, refs, (), unpacked, typed))
+        elif callee.type == "identifier":
+            scope = _parameter(chain, self._text(callee))
+            if scope is not None:
+                name = self._text(callee)
+                callbacks.append(Callback(line, scope.owner, name, False, name in scope.callables))
+
+    def _ref(self, node: Any, chain: tuple[_Scope, ...], space: int = _VALUE) -> tuple[str, ...] | None:
+        """The path a name, or a chain of members on one, reaches through an import, else None."""
+        base, attrs = _chain(node, self.source)
+        if base.type not in ("identifier", "type_identifier"):
+            return None
+        return _reach(chain, self._text(base), attrs, space, frozenset())[0]
+
+
+def _names(pattern: Any | None) -> Iterable[Any]:
+    """Each bare name a pattern binds: itself when it is a name, and the names in a destructuring (a default's value
+    and a property's key aside)."""
+    stack = [pattern] if pattern is not None else []
+    while stack:
+        node = stack.pop()
+        if node.type in ("identifier", "type_identifier", "property_identifier", "shorthand_property_identifier_pattern"):
+            yield node
+        elif node.type in ("object_pattern", "array_pattern", "rest_pattern"):
+            stack.extend(reversed(node.named_children))
+        elif node.type == "pair_pattern" or node.type in ("assignment_pattern", "object_assignment_pattern"):
+            child = node.child_by_field_name("value" if node.type == "pair_pattern" else "left")
+            if child is not None:
+                stack.append(child)
+
+
+def _leftmost(name: Any | None) -> Any | None:
+    """The first name of a dotted name (`A` of `namespace A.B`), None for a module named by a string."""
+    while name is not None and name.type == "nested_identifier":
+        name = name.child_by_field_name("object")
+    return name if name is not None and name.type == "identifier" else None
+
+
+def _chain(node: Any, source: _Text) -> tuple[Any, tuple[str, ...]]:
+    """The node a chain of members starts from, and the members read on it in order: `a.b`, `a["b"]`, `a!.b`, and the
+    steps of a dotted type (`ns.T`)."""
+    attrs: list[str] = []
+    while True:
+        if node.type in ("member_expression", "nested_identifier"):
+            attrs.append(_written(node.child_by_field_name("property"), source))
+            node = node.child_by_field_name("object")
+        elif node.type == "nested_type_identifier":
+            attrs.append(_written(node.child_by_field_name("name"), source))
+            node = node.named_children[0]
+        elif node.type == "subscript_expression" and _literal_index(node):
+            attrs.append(_written(node.child_by_field_name("index"), source)[1:-1])
+            node = node.child_by_field_name("object")
+        elif node.type == "non_null_expression":
+            node = node.named_children[0]
+        else:
+            return node, tuple(reversed(attrs))
+
+
+def _literal_index(node: Any) -> bool:
+    """Whether a subscript reads its member by a string written whole."""
+    index = node.child_by_field_name("index")
+    return index is not None and _whole_string(index)
+
+
+def _whole_string(node: Any) -> bool:
+    """Whether a node is a string, or a template with no substitution."""
+    return node.type == "string" or (node.type == "template_string" and not any(
+        child.type == "template_substitution" for child in node.named_children))
+
+
+def _continues(parent: Any, node: Any) -> bool:
+    """Whether the parent goes on with the chain of members node is."""
+    return parent.type == "non_null_expression" or (
+        (parent.type == "member_expression" or (parent.type == "subscript_expression" and _literal_index(parent)))
+        and _child_is(parent, "object", node))
+
+
+def _find(chain: tuple[_Scope, ...], name: str, space: int, start: int = 0) -> int | None:
+    """The index of the innermost scope from start that binds the name in the space."""
+    return next((index for index in range(start, len(chain)) if name in chain[index].spaces[space]), None)
+
+
+def _reach(chain: tuple[_Scope, ...], name: str, attrs: tuple[str, ...], space: int,
+           predefined: frozenset[str]) -> tuple[tuple[str, ...] | None, int]:
+    """The path a name with the members read on it reaches, and how many of its steps the import binding it names from
+    the top: through the innermost scope that binds it in the space, a plain rebinding followed from that scope on (a
+    ring of them reaching nothing); a name no scope binds that is in predefined reaches the global namespace, bound
+    none of its steps, globalThis itself being that namespace."""
+    start, seen = 0, set()
+    while True:
+        index = _find(chain, name, space, start)
+        if index is None:
+            if name not in predefined:
+                return None, 0
+            return ((_GLOBAL, *attrs) if name == _GLOBAL else (_GLOBAL, name, *attrs)), 0
+        value = chain[index].spaces[space][name]
+        if not isinstance(value, _Alias):
+            break
+        if (index, name) in seen:
+            return None, 0
+        seen.add((index, name))
+        name, start, space = value.name, index, _VALUE
+    if value is None:
+        return None, 0
+    return (*value.steps, *attrs), value.bound
+
+
+def _parameter(chain: tuple[_Scope, ...], name: str) -> _Scope | None:
+    """The scope of the function whose parameter the name is, when the innermost scope binding it binds it so and
+    nothing else does."""
+    index = _find(chain, name, _VALUE)
+    return chain[index] if index is not None and chain[index].parameter(name) else None
+
+
+def _literals(values: tuple[Any, ...], source: _Text) -> tuple[tuple[int, str], ...]:
+    """Each argument that is a literal, by its place from 0 and as written, up to the first one spread."""
+    found: list[tuple[int, str]] = []
+    for place, value in enumerate(values):
+        if value.type == "spread_element":
+            break
+        signed = value.type == "unary_expression" and _written(value, source)[:1] in "-+" and (
+            value.child_by_field_name("argument").type == "number")
+        if value.type in _LITERALS or _whole_string(value) or signed:
+            found.append((place, _written(value, source)))
+    return tuple(found)
+
+
+def _callable(annotation: Any | None, source: _Text) -> bool:
+    """Whether a parameter's annotation says it is a callable: a function type written in place, or Function, alone,
+    in parentheses or in a union."""
+    stack = [annotation] if annotation is not None else []
+    while stack:
+        node = stack.pop()
+        if node.type == "function_type" or (node.type == "type_identifier" and _written(node, source) == "Function"):
+            return True
+        if node.type in ("type_annotation", "union_type", "parenthesized_type"):
+            stack.extend(node.named_children)
+    return False
