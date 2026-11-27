@@ -181,12 +181,12 @@ passes none (`get v() { return this.a.b(); }`). Its shape is the reader's own fi
 that no other reader's fingerprint equals it: a digest of the tree of its parameters' patterns and of its body, with
 comments, semicolons, commas and every type left out (type annotations, type parameters and type arguments, the type
 an `as` casts to or a `satisfies` checks against, the declaration of an interface or a type alias) and a parameter's
-default too, a string by what it holds (not its quotes), the keys a destructured parameter takes as written, and every
-local name (a parameter, a name a declaration, a nested function, a catch clause, a for-in head or an assignment binds
-in the body) replaced by its number in order of appearance, after whether it is async and a generator and how many
-positional parameters and whether a rest one it has; so that formatting, comments, types and local names do not show,
-and what it calls, the members it reads, its literals and its operators do. A body of inert statements alone has no
-shape.
+default too (a default of a destructuring in the body shows), a string by what it holds (not its quotes), the keys a
+destructured parameter takes as written, and every local name (a parameter, a name a declaration, a nested function, a
+catch clause, a for-in head or an assignment binds in the body) replaced by its number in order of appearance, after
+whether it is async and a generator and how many positional parameters and whether a rest one it has; so that
+formatting, comments, types and local names do not show, and what it calls, the members it reads, its literals and its
+operators do. A body of inert statements alone has no shape.
 
 Every walk of the tree is iterative, by tree-sitter's cursor or by a stack that hands each node its parent (tree-sitter
 finds a node's parent only by walking down from the root), so that a deeply nested expression never exhausts Python's
@@ -1582,7 +1582,8 @@ of a type alone."""
 _CAST = frozenset({"as_expression", "satisfies_expression"})
 """The expressions a shape reads by their value alone, the type they cast to or check against left out."""
 _DEFAULTED = frozenset({"assignment_pattern", "object_assignment_pattern"})
-"""The patterns of a parameter that give a default, which a shape reads by what they bind alone."""
+"""The patterns that give a default, which a shape reads by what they bind alone in a parameter's pattern (in the
+body, a default is code the function runs, and shows)."""
 _PUNCTUATION = frozenset({";", ","})
 """The tokens a shape leaves out, which an automatic semicolon or a trailing comma makes optional."""
 _SHAPE = "typescript:"
@@ -1746,9 +1747,9 @@ def _shape(node: Any, body: Any | None, signature: Signature, read: _Bodied, sou
         numbered.setdefault(_written(name, source), f"_{len(numbered)}")
     tokens: list[str] = [str(_keyword(node, "async")), str(_keyword(node, "*")), str(len(signature.positional)),
                          str(bool(signature.star))]
-    stack = [body, *reversed(_patterns(node))]
+    stack = [(body, False), *((pattern, True) for pattern in reversed(_patterns(node)))]
     while stack:
-        inner = stack.pop()
+        inner, parameter = stack.pop()
         if inner.type == "string" or not inner.child_count:
             text = _written(inner, source)
             if inner.type == "string":
@@ -1758,13 +1759,13 @@ def _shape(node: Any, body: Any | None, signature: Signature, read: _Bodied, sou
             else:
                 tokens.append(inner.type)
             continue
-        if inner.type in _CAST or inner.type in _DEFAULTED:
+        if inner.type in _CAST or (parameter and inner.type in _DEFAULTED):
             kept = [inner.named_children[0] if inner.type in _CAST else inner.child_by_field_name("left")]
         else:
             kept = [child for child in inner.children if child.type not in _UNANNOTATED
                     and (child.is_named or child.type not in _PUNCTUATION)]
         tokens.append(f"{inner.type}/{len(kept)}")
-        stack.extend(reversed(kept))
+        stack.extend((child, parameter) for child in reversed(kept))
     return _SHAPE + hashlib.sha1(json.dumps(tokens).encode()).hexdigest()
 
 
