@@ -11,6 +11,8 @@ All notable changes to this project are written here. The format follows
   data file's `standard.builtins`, or the interpreter), so that a language whose reader cannot ask its own runtime
   reads them too. Python's reader reads its own, and nothing it finds changes.
 - A test form's `title` and `body` take a negative `position`, counted from the end (`body: {position: -1}`).
+- A language's `importing` may write `{path}`, the imported file's path from the importing one, instead of `{dotted}`;
+  its other text is kept as written, braces included.
 
 ### Fixed
 

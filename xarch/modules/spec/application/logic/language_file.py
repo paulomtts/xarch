@@ -54,7 +54,7 @@ and, all optional, the tokens of its code the checks and the docs need (empty: t
                    written); {fields: <word>}, a keyword that marks every field, a name; or {type: <outside name>},
                    a wrapper type
     importing      how a file imports a name from another file of the app: {dotted} stands for that file's dotted
-                   path, {name} for the name
+                   path, or {path} for its path from the importing file, {name} for the name
     writing        how a row of a table of cases is written, a map of one-line templates, each optional: call, a
                    row that is a call, {callee} standing for what it calls; keyword, a row call whose id a keyword
                    gives, {callee}, {keyword} and {text}; field, a literal row whose id a field gives, {field} and
@@ -126,7 +126,7 @@ NO_COMMENTS = "comments: needs one form at least"
 PARTIAL = "partial"
 """How the data file grades a fact its reader supplies only partly, with what it misses."""
 _FOLDER = re.compile(r"[A-Za-z0-9_.-]+")
-_IMPORTING = re.compile(r"(?=[^\n]*\{dotted\})(?=[^\n]*\{name\})[^\n]+")
+_IMPORTING = re.compile(r"(?=[^\n]*\{(?:dotted|path)\})(?=[^\n]*\{name\})[^\n]+")
 _MEMBER = re.compile(r"\S+")
 INTERFACE = "interface: each mark is {base: <outside name>} or {keyword: <word>}"
 """What the loader says of a value of `interface` that is not a list of marks, once for the key."""
@@ -206,7 +206,8 @@ def language_of(name: str, document: Any) -> Language:
     directives = _words(document, "directives", problems)
     branching = _words(document, "branching", problems)
     expressions = _words(document, "branching_expressions", problems)
-    importing = _text(document, "importing", "must be a line holding {dotted} and {name}", problems, _IMPORTING)
+    importing = _text(document, "importing", "must be a line holding {name} and one of {dotted} and {path}", problems,
+                      _IMPORTING)
     supplies = _supplies(document["supplies"], problems) if "supplies" in document else None
     if supplies is not None and package_files:
         supplies = (*supplies, Supply(PACKAGE_FACT, EXACT))

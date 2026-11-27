@@ -289,7 +289,9 @@ encoding declaration, the keywords of the statements that branch and of the expr
 `{decorator, keywords}`, `{fields}` or `{type}`, such as `{decorator: dataclasses.dataclass, keywords: {frozen:
 "True"}}`), and how the code of the checks `profile explain` shows as examples is written (`worked`: one-line
 templates, `subclass` a class deriving from a base, `class {name}({base}): ...` for Python; a token whose template
-the file leaves out stays as written). Whether a class is a record, a type that only holds data, the reader says: the fact `class.record` a
+the file leaves out stays as written). `importing` is how a file imports a name from another file of the app, `{name}`
+with `{dotted}` (the file's dotted path, `from {dotted} import {name}` for Python) or `{path}` (the file's path from the
+importing file, `./` or `../` first and the language's first ending last). Whether a class is a record, a type that only holds data, the reader says: the fact `class.record` a
 reader supplies, which `holds`, its kind `records` and the filter `record` read. Whether a function is defined at the
 top level of its file, in no class, is the fact `function.top_level` a reader supplies, which the kinds `functions` and
 `records` of `holds`, `guards.dead-code.tests_only` and the filter `top-level` read; `holds` itself reads it only when

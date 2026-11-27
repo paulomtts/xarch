@@ -107,6 +107,9 @@ def test_the_tokens_of_the_code_are_read_when_the_document_gives_them():
         "[A-Za-z]+", "_", r"(?=__)\w*(?<=__)", "__call__", ("None",), "//", ("lint: off",), "#!", "utf-8", ("if", "case"), ("?",))
 
 
+IMPORTING_PROBLEM = "importing: must be a line holding {name} and one of {dotted} and {path}"
+
+
 @pytest.mark.parametrize("given, problem", [
     pytest.param({"name": "[a-"}, "name: must be a regular expression", id="a name that is no regular expression"),
     pytest.param({"directives": "noqa"}, "directives: must be a list of non-empty strings", id="directives not a list"),
@@ -118,10 +121,9 @@ def test_the_tokens_of_the_code_are_read_when_the_document_gives_them():
     pytest.param({"member": "a b"}, "member: must be a non-empty string with no space", id="a member with a space"),
     pytest.param({"member": ""}, "member: must be a non-empty string with no space", id="an empty member"),
     pytest.param({"member": 3}, "member: must be a non-empty string with no space", id="a member that is no text"),
-    pytest.param({"importing": "import {dotted}"}, "importing: must be a line holding {dotted} and {name}",
-                 id="an import that names no name"),
-    pytest.param({"importing": "from {dotted}\nimport {name}"}, "importing: must be a line holding {dotted} and {name}",
-                 id="an import of two lines"),
+    pytest.param({"importing": "import {dotted}"}, IMPORTING_PROBLEM, id="an import that names no name"),
+    pytest.param({"importing": "import {path}"}, IMPORTING_PROBLEM, id="an import by path that names no name"),
+    pytest.param({"importing": "from {dotted}\nimport {name}"}, IMPORTING_PROBLEM, id="an import of two lines"),
 ])
 def test_a_token_that_is_not_what_its_key_takes_is_a_problem(given, problem):
     with pytest.raises(InvalidArchitecture) as caught:
@@ -187,6 +189,11 @@ def test_the_marks_of_an_immutable_record_are_not_read_when_the_keys_that_say_ho
 def test_how_a_file_imports_a_name_is_read_when_the_document_gives_it():
     assert language_of("pascal", DOCUMENT | {"importing": "uses {dotted}.{name};"}).checked.importing == "uses {dotted}.{name};"
     assert language_of("pascal", DOCUMENT).checked.importing == ""
+
+
+def test_an_import_template_may_write_the_path_with_literal_braces():
+    written_as = 'import { {name} } from "{path}";'
+    assert language_of("pascal", DOCUMENT | {"importing": written_as}).checked.importing == written_as
 
 
 def test_the_facts_its_reader_supplies_are_read_each_with_its_grade_and_file_package_follows_package_files():
