@@ -26,6 +26,7 @@ from xarch.modules.review.application.services.reviewing import ReviewService
 from xarch.modules.rules.adapters.fs_baseline import FsBaselines
 from xarch.modules.rules.adapters.fs_source_tree import FsSourceTree
 from xarch.modules.rules.adapters.layout_structure import LayoutStructure
+from xarch.modules.rules.adapters.read_cache import ReadCache
 from xarch.modules.rules.adapters.spec_check_format import SpecCheckFormat
 from xarch.modules.rules.adapters.spec_profile import SpecProfiles
 from xarch.modules.rules.application.controller import ReaderController, RulesController
@@ -115,7 +116,7 @@ def _build_spec(fs: FileSystem, tree: FsSourceTree) -> SpecController:
 
 def _build_architectures(fs: FileSystem | None = None) -> ArchitectureService:
     fs = fs or FileSystem()
-    return ArchitectureService(FsArchitectureFiles(fs, DataFileReader(), BUNDLED), RUNTIME(), _build_reader(READER(fs)))
+    return ArchitectureService(FsArchitectureFiles(fs, DataFileReader(), BUNDLED), RUNTIME(), _build_reader(READER(fs, ReadCache(fs))))
 
 
 def load_architecture(location: str | Path) -> Architecture:
@@ -186,7 +187,7 @@ def build_controllers(environment: Mapping[str, str] | None = None, url: str = U
 folder is read from it when the controllers are built."""
     environment = os.environ if environment is None else environment
     fs = FileSystem()
-    tree = READER(fs, _cache(environment), CODE)
+    tree = READER(fs, ReadCache(fs, _cache(environment), CODE))
     spec = _build_spec(fs, tree)
     layout = _build_layout(fs, spec)
     rules = _build_rules(tree, spec, layout)

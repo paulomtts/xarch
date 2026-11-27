@@ -1,0 +1,78 @@
+"""What the readers share of keeping the files they read: the file of a cache that keeps them, named by the reader's
+language as well as by the root and how it reads, so that two readers never read back each other's entries; the
+digest of a reader's own code; what a store keeps and how it is written; how a file is read as text, with the error
+that holds why when it cannot be; and whether a kept entry still stands for the file."""
+import hashlib
+import pickle
+from collections.abc import Callable
+from pathlib import Path
+
+from xarch.kernel.source import Unparsable
+from xarch.modules.rules.domain.parsed import SourceFile
+from xarch.platform.filesystem import FileSystem
+
+
+class ReadCache:
+    """The cache folder a reader keeps the files it reads in, and the reader's own code its entries are keyed by; a
+    reader with no folder or no code keeps nothing."""
+
+    def __init__(self, fs: FileSystem, cache: Path | None = None, code: Path | None = None):
+        self._fs, self._cache, self._code = fs, cache, code
+
+    def store_of(self, language: str, root: Path, handed: tuple) -> Path | None:
+        """The file of the cache that keeps the files of that language read below root the way handed says, or None
+        with no cache or no code of the reader to name what wrote it."""
+        if self._cache is None or self._code is None:
+            return None
+        key = hashlib.sha256(repr((language, str(root), handed)).encode("utf-8")).hexdigest()[:32]
+        return self._cache / f"{key}.pickle"
+
+    def code_digest(self, pattern: str, more: tuple[str, ...] = ()) -> str:
+        """A digest of the reader's own code: every file below its folder that the pattern names, by path and content,
+        then each of more."""
+        digest = hashlib.sha256()
+        for file in self._fs.files(self._code, pattern) if self._code is not None else []:
+            digest.update(file.relative_to(self._code).as_posix().encode("utf-8") + b"\0")
+            digest.update(self._fs.read_bytes(file) + b"\0")
+        for extra in more:
+            digest.update(extra.encode("utf-8") + b"\0")
+        return digest.hexdigest()
+
+    def kept(self, store: Path | None, version: str) -> dict:
+        """What the store keeps, read by the reader's code as it is now; nothing when there is no store, when it
+        cannot be read, or when other code wrote it."""
+        if store is None:
+            return {}
+        try:
+            stored, files = pickle.loads(self._fs.read_bytes(store))
+        except Exception:
+            return {}
+        return files if stored == version and isinstance(files, dict) else {}
+
+    def keep(self, store: Path, version: str, files: dict) -> None:
+        try:
+            self._fs.replace_bytes(store, pickle.dumps((version, files), protocol=pickle.HIGHEST_PROTOCOL))
+        except OSError:
+            return
+
+    def read_text(self, root: Path, path: tuple[str, ...]) -> str | SourceFile:
+        """The file below root as UTF-8 text; one that is not UTF-8, or cannot be read, as a file holding why as its
+        unreadable error."""
+        name = root.joinpath(*path).relative_to(root.parent).as_posix()
+        try:
+            return self._fs.read_text(root.joinpath(*path))
+        except UnicodeDecodeError as e:
+            return SourceFile(name, path, (), error=Unparsable(
+                0, f"not UTF-8 text (byte {e.object[e.start]:#04x} at offset {e.start} cannot be decoded)",
+                unreadable=True))
+        except OSError as e:
+            return SourceFile(name, path, (), error=Unparsable(0, f"cannot be read ({e.strerror or e})", unreadable=True))
+
+    def text_digest(self, text: str) -> str:
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+    def entry_is_fresh(self, entry: tuple | None, text: str, exists: Callable[[tuple[str, ...]], bool]) -> bool:
+        """Whether a kept entry (the text's digest, what its imports found on disk, the file read) stands for the
+        text: the same text, and every place its imports looked up still found, or not found, as it was."""
+        return entry is not None and entry[0] == self.text_digest(text) and all(
+            exists(steps) == there for steps, there in entry[1])

@@ -9,6 +9,7 @@ import yaml
 
 from xarch.kernel.source import Import, Unparsable
 from xarch.modules.rules.adapters.fs_source_tree import FsSourceTree
+from xarch.modules.rules.adapters.read_cache import ReadCache
 from xarch.modules.rules.contract import Piece
 from xarch.modules.rules.domain.parsed import (
     Call,
@@ -51,10 +52,12 @@ SPECIAL = yaml.safe_load(resources.files("xarch").joinpath("architectures", "pre
 HANDED = {"private": PRIVATE, "special": SPECIAL}
 """What the reader is handed of the language's tokens, as `check` hands it."""
 
+READS = ReadCache(FileSystem())
+
 
 def parsed(tmp_path: Path, text: str, tables: tuple[TableForm, ...] = (PYTEST,)) -> SourceFile:
     (tmp_path / "x.py").write_text(text)
-    return FsSourceTree(FileSystem()).read(tmp_path, [("x.py",)], tables, standard=STANDARD, **HANDED)[0]
+    return FsSourceTree(FileSystem(), READS).read(tmp_path, [("x.py",)], tables, standard=STANDARD, **HANDED)[0]
 
 
 def line_of(text: str, marker: str) -> int:
@@ -116,7 +119,7 @@ def read_at(tmp_path: Path, files: dict[str, str], path: str) -> SourceFile:
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text(body)
     root, *steps = path.split("/")
-    return FsSourceTree(FileSystem()).read(tmp_path / root, [tuple(steps)], standard=STANDARD, **HANDED)[0]
+    return FsSourceTree(FileSystem(), READS).read(tmp_path / root, [tuple(steps)], standard=STANDARD, **HANDED)[0]
 
 
 def test_a_relative_import_of_a_name_binds_the_place_it_names(tmp_path):
@@ -210,7 +213,7 @@ def test_a_relative_import_of_a_file_beside_binds_its_name(tmp_path):
 
 
 def test_a_text_read_with_no_file_follows_no_relative_import():
-    found = FsSourceTree(FileSystem()).parsed("from .order import Order\nimport os\n\nOrder()\nos.getcwd()\n", STANDARD, **HANDED)
+    found = FsSourceTree(FileSystem(), READS).parsed("from .order import Order\nimport os\n\nOrder()\nos.getcwd()\n", STANDARD, **HANDED)
     assert found.calls == (Call(5, ("os", "getcwd")),)
     assert [i.unresolved for i in found.imports] == [True, False]
 
@@ -238,7 +241,7 @@ def test_a_place_the_file_system_cannot_look_up_is_missing(tmp_path, monkeypatch
         (tmp_path / rel).write_text(body)
     monkeypatch.setattr(FileSystem, "is_dir", denied)
     monkeypatch.setattr(FileSystem, "is_file", denied)
-    found = FsSourceTree(FileSystem()).read(tmp_path / "app", [("domain", "services.py")], standard=STANDARD, **HANDED)[0]
+    found = FsSourceTree(FileSystem(), READS).read(tmp_path / "app", [("domain", "services.py")], standard=STANDARD, **HANDED)[0]
     assert (found.calls, [i.unresolved for i in found.imports]) == ((), [True])
 
 
@@ -290,7 +293,7 @@ MARKS = (RecordMark(base=("typing", "NamedTuple")),
 
 def immutable_of(tmp_path: Path, text: str, marks: tuple[RecordMark, ...]) -> bool:
     (tmp_path / "a.py").write_text(text)
-    return FsSourceTree(FileSystem()).read(tmp_path, [("a.py",)], immutable=marks, standard=STANDARD,
+    return FsSourceTree(FileSystem(), READS).read(tmp_path, [("a.py",)], immutable=marks, standard=STANDARD,
                                            **HANDED)[0].classes[0].immutable
 
 
@@ -363,7 +366,7 @@ INTERFACE = (InterfaceMark(("typing", "Protocol")), InterfaceMark(("typing_exten
 ])
 def test_a_class_is_an_interface_when_a_base_mark_names_one_of_its_bases(tmp_path, text, interface):
     (tmp_path / "a.py").write_text(text)
-    read = FsSourceTree(FileSystem()).read(tmp_path, [("a.py",)], interface=INTERFACE, standard=STANDARD, **HANDED)[0]
+    read = FsSourceTree(FileSystem(), READS).read(tmp_path, [("a.py",)], interface=INTERFACE, standard=STANDARD, **HANDED)[0]
     assert read.classes[-1].interface is interface
 
 
@@ -375,7 +378,7 @@ def test_no_class_is_an_interface_when_the_reader_is_given_no_mark(tmp_path):
                                      pytest.param("class", id="the keyword of a class")])
 def test_a_keyword_mark_marks_no_class_of_this_language(tmp_path, keyword):
     (tmp_path / "a.py").write_text("from typing import Protocol\nclass P(Protocol): ...\n")
-    read = FsSourceTree(FileSystem()).read(tmp_path, [("a.py",)], interface=(InterfaceMark(keyword=keyword),),
+    read = FsSourceTree(FileSystem(), READS).read(tmp_path, [("a.py",)], interface=(InterfaceMark(keyword=keyword),),
                                            standard=STANDARD, **HANDED)[0]
     assert read.classes[0].interface is False
 
@@ -583,7 +586,7 @@ def test_a_class_lists_the_attributes_its_body_and_its_methods_assign(tmp_path):
 def test_a_file_or_a_folder_exists_and_a_path_that_is_not_there_does_not(tmp_path):
     (tmp_path / "a").mkdir()
     (tmp_path / "a" / "x.py").write_text("")
-    tree = FsSourceTree(FileSystem())
+    tree = FsSourceTree(FileSystem(), READS)
     assert tree.existing([tmp_path / "a", tmp_path / "a" / "x.py", tmp_path / "b"]) == {tmp_path / "a",
                                                                                          tmp_path / "a" / "x.py"}
 
@@ -591,7 +594,7 @@ def test_a_file_or_a_folder_exists_and_a_path_that_is_not_there_does_not(tmp_pat
 def test_a_root_that_is_no_folder_is_absent_in_the_order_given(tmp_path):
     (tmp_path / "a").mkdir()
     (tmp_path / "f.py").write_text("")
-    tree = FsSourceTree(FileSystem())
+    tree = FsSourceTree(FileSystem(), READS)
     assert tree.absent([tmp_path / "f.py", tmp_path / "a", tmp_path / "b"]) == [tmp_path / "f.py", tmp_path / "b"]
 
 
@@ -758,7 +761,7 @@ def test_the_names_a_file_defines_as_functions_at_module_level_are_listed(tmp_pa
 ])
 def test_only_files_are_listed_as_source(tmp_path, make, listed):
     make(tmp_path)
-    assert FsSourceTree(FileSystem()).paths(tmp_path, (".py",)) == listed
+    assert FsSourceTree(FileSystem(), READS).paths(tmp_path, (".py",)) == listed
 
 
 def functions_of(tmp_path: Path, text: str):
@@ -779,14 +782,14 @@ def test_a_function_counts_its_real_statements_nested_ones_too_and_not_a_docstri
 def test_the_files_listed_are_those_whose_name_ends_in_the_extension_given(tmp_path):
     (tmp_path / "a.py").write_text("")
     (tmp_path / "b.pas").write_text("")
-    assert FsSourceTree(FileSystem()).paths(tmp_path, (".pas",)) == [("b.pas",)]
+    assert FsSourceTree(FileSystem(), READS).paths(tmp_path, (".pas",)) == [("b.pas",)]
 
 
 def test_the_files_listed_are_those_whose_name_ends_in_one_of_the_endings_given_each_once(tmp_path):
     (tmp_path / "b").mkdir()
     for name in ("x.d.ts", "a.ts", "b/c.tsx", "d.js"):
         (tmp_path / name).write_text("")
-    assert FsSourceTree(FileSystem()).paths(tmp_path, (".ts", ".tsx", ".d.ts")) == [("a.ts",), ("b", "c.tsx"), ("x.d.ts",)]
+    assert FsSourceTree(FileSystem(), READS).paths(tmp_path, (".ts", ".tsx", ".d.ts")) == [("a.ts",), ("b", "c.tsx"), ("x.d.ts",)]
 
 
 def test_two_functions_have_one_shape_when_only_formatting_docstrings_and_local_names_differ(tmp_path):
@@ -1102,7 +1105,7 @@ def test_a_call_names_the_function_or_method_of_the_top_level_it_sits_in(tmp_pat
 def test_a_path_is_resolved_from_the_folder_given_with_its_links_followed(tmp_path):
     (tmp_path / "real").mkdir()
     (tmp_path / "link").symlink_to(tmp_path / "real")
-    assert FsSourceTree(FileSystem()).resolved(tmp_path, Path("link")) == tmp_path / "real"
+    assert FsSourceTree(FileSystem(), READS).resolved(tmp_path, Path("link")) == tmp_path / "real"
 
 
 @pytest.mark.parametrize("text, imports", [
@@ -1122,7 +1125,7 @@ def test_a_path_is_resolved_from_the_folder_given_with_its_links_followed(tmp_pa
          id="an import over several lines says its last line"),
 ])
 def test_the_imports_are_recorded_in_terms_no_language_owns(text, imports):
-    assert FsSourceTree(FileSystem()).parsed(text, STANDARD, **HANDED).imports == imports
+    assert FsSourceTree(FileSystem(), READS).parsed(text, STANDARD, **HANDED).imports == imports
 
 
 @pytest.mark.parametrize("standard, marked", [
@@ -1132,21 +1135,21 @@ def test_the_imports_are_recorded_in_terms_no_language_owns(text, imports):
 ])
 def test_an_import_is_of_the_standard_library_by_the_modules_the_reader_is_handed(tmp_path, standard, marked):
     (tmp_path / "x.py").write_text("import fs\nimport fs.sub\nfrom fs.sub import x\nimport os\n")
-    read = FsSourceTree(FileSystem()).read(tmp_path, [("x.py",)], standard=standard, **HANDED)[0]
+    read = FsSourceTree(FileSystem(), READS).read(tmp_path, [("x.py",)], standard=standard, **HANDED)[0]
     assert [i.standard for i in read.imports] == marked
 
 
 def test_a_relative_import_is_never_of_the_standard_library_whatever_the_reader_is_handed(tmp_path):
     (tmp_path / "fs.py").write_text("")
     (tmp_path / "x.py").write_text("from . import fs\nfrom .fs import x\n")
-    read = FsSourceTree(FileSystem()).read(tmp_path, [("x.py",)], standard=frozenset({"fs"}), **HANDED)[0]
+    read = FsSourceTree(FileSystem(), READS).read(tmp_path, [("x.py",)], standard=frozenset({"fs"}), **HANDED)[0]
     assert [i.standard for i in read.imports] == [False, False]
 
 
 def test_a_text_in_no_file_marks_its_imports_as_a_file_does(tmp_path):
     text = "import fs\nfrom fs.sub import x\nimport os\nfrom .fs import y\n"
     (tmp_path / "x.py").write_text(text)
-    tree = FsSourceTree(FileSystem())
+    tree = FsSourceTree(FileSystem(), READS)
     read = tree.read(tmp_path, [("x.py",)], standard=frozenset({"fs"}), **HANDED)[0]
     assert [i.standard for i in tree.parsed(text, frozenset({"fs"}), **HANDED).imports] == [i.standard for i in read.imports] == [
         True, True, False, False]
@@ -1154,7 +1157,7 @@ def test_a_text_in_no_file_marks_its_imports_as_a_file_does(tmp_path):
 
 def test_handed_the_interpreter_s_standard_library_every_import_of_xarch_s_own_source_is_marked_by_its_first_step():
     root = Path(__file__).parents[4] / "xarch"
-    tree = FsSourceTree(FileSystem())
+    tree = FsSourceTree(FileSystem(), READS)
     imports = [i for f in tree.read(root, tree.paths(root, (".py",)), standard=STANDARD, **HANDED) for i in f.imports
                if not i.relative]
     assert {i.standard for i in imports} == {True, False}
@@ -1168,7 +1171,7 @@ def test_handed_the_interpreter_s_standard_library_every_import_of_xarch_s_own_s
                  id="a text nested too deep for the parser is unparsable, not a crash"),
 ])
 def test_a_text_in_no_file_is_parsed_as_a_file_is(text, error):
-    assert FsSourceTree(FileSystem()).parsed(text, STANDARD, **HANDED).error == error
+    assert FsSourceTree(FileSystem(), READS).parsed(text, STANDARD, **HANDED).error == error
 
 
 PIECES = (
@@ -1222,7 +1225,7 @@ def test_the_pieces_of_a_file_are_its_top_level_functions_and_classes_and_their_
 
 
 def test_a_text_in_no_file_has_its_pieces_too():
-    assert FsSourceTree(FileSystem()).parsed("def f():\n    pass\n", STANDARD, **HANDED).pieces == (Piece("function", "f", 1, 2),)
+    assert FsSourceTree(FileSystem(), READS).parsed("def f():\n    pass\n", STANDARD, **HANDED).pieces == (Piece("function", "f", 1, 2),)
 
 
 @pytest.mark.parametrize("text, comments", [
@@ -1240,7 +1243,7 @@ def test_a_text_in_no_file_has_its_pieces_too():
 ])
 def test_each_comment_is_read_with_where_it_lies(tmp_path, text, comments):
     assert parsed(tmp_path, text).comments == comments
-    assert FsSourceTree(FileSystem()).parsed(text, STANDARD, **HANDED).comments == comments
+    assert FsSourceTree(FileSystem(), READS).parsed(text, STANDARD, **HANDED).comments == comments
     assert all(comment.marker == "#" and comment.doc is False for comment in parsed(tmp_path, text).comments)
 
 
@@ -1267,18 +1270,18 @@ def test_the_reader_says_a_name_is_public_unless_it_starts_with_the_private_pref
 def test_handed_no_prefix_the_reader_makes_every_name_public(tmp_path):
     (tmp_path / "x.py").write_text(PRIVACY)
     classes, functions, constants, imports = flags(
-        FsSourceTree(FileSystem()).read(tmp_path, [("x.py",)], standard=STANDARD, private="", special=SPECIAL)[0])
+        FsSourceTree(FileSystem(), READS).read(tmp_path, [("x.py",)], standard=STANDARD, private="", special=SPECIAL)[0])
     assert {*classes.values(), *functions.values(), *constants.values()} == {True}
     assert [withheld for _, withheld in imports] == [frozenset(), frozenset(), frozenset()]
 
 
 def test_a_text_in_no_file_is_told_public_as_a_file_is(tmp_path):
-    assert flags(FsSourceTree(FileSystem()).parsed(PRIVACY, STANDARD, **HANDED)) == flags(
+    assert flags(FsSourceTree(FileSystem(), READS).parsed(PRIVACY, STANDARD, **HANDED)) == flags(
         parsed(tmp_path, PRIVACY))
 
 
 def test_the_reader_must_be_handed_the_prefix(tmp_path):
-    tree = FsSourceTree(FileSystem())
+    tree = FsSourceTree(FileSystem(), READS)
     with pytest.raises(TypeError):
         tree.read(tmp_path, [], standard=STANDARD)
     with pytest.raises(TypeError):
@@ -1306,18 +1309,18 @@ def test_a_class_is_a_record_when_its_methods_are_all_special_and_a_top_level_fu
 
 def test_handed_no_special_pattern_only_a_class_with_no_method_can_be_a_record(tmp_path):
     (tmp_path / "x.py").write_text("class P:\n    def __init__(self): ...\n\nclass Q:\n    pass\n\ndef make() -> P | Q: ...\n")
-    found = FsSourceTree(FileSystem()).read(tmp_path, [("x.py",)], standard=STANDARD, private=PRIVATE, special="")[0]
+    found = FsSourceTree(FileSystem(), READS).read(tmp_path, [("x.py",)], standard=STANDARD, private=PRIVATE, special="")[0]
     assert {c.name: c.record for c in found.classes} == {"P": False, "Q": True}
 
 
 def test_a_text_in_no_file_is_told_its_records_as_a_file_is(tmp_path):
     text = "class P:\n    def __repr__(self): ...\n\nclass Q:\n    def size(self): ...\n\ndef make() -> P | Q: ...\n"
-    found = FsSourceTree(FileSystem()).parsed(text, STANDARD, **HANDED)
+    found = FsSourceTree(FileSystem(), READS).parsed(text, STANDARD, **HANDED)
     assert [c.record for c in found.classes] == [c.record for c in parsed(tmp_path, text).classes] == [True, False]
 
 
 def test_the_reader_must_be_handed_the_pattern_of_a_special_name(tmp_path):
-    tree = FsSourceTree(FileSystem())
+    tree = FsSourceTree(FileSystem(), READS)
     with pytest.raises(TypeError):
         tree.read(tmp_path, [], standard=STANDARD, private=PRIVATE)
     with pytest.raises(TypeError):
@@ -1523,7 +1526,7 @@ def declared_in(tmp_path: Path, text: str, declared: tuple[DeclaredForm, ...] = 
                 bound: tuple[tuple[str, ...], ...] = ()) -> SourceFile:
     """The text read as a test file is, handed the forms that declare a test and the framework's globals."""
     (tmp_path / "x.py").write_text(text)
-    return FsSourceTree(FileSystem()).read(tmp_path, [("x.py",)], standard=STANDARD, declared=declared, globals=bound,
+    return FsSourceTree(FileSystem(), READS).read(tmp_path, [("x.py",)], standard=STANDARD, declared=declared, globals=bound,
                                            **HANDED)[0]
 
 

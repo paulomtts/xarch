@@ -11,6 +11,7 @@ import pytest
 import yaml
 
 from xarch.modules.rules.adapters.fs_source_tree import FsSourceTree
+from xarch.modules.rules.adapters.read_cache import ReadCache
 from xarch.modules.rules.domain.parsed import SourceFile
 from xarch.platform.filesystem import FileSystem
 
@@ -25,7 +26,7 @@ ARCHIVES = ("df537ca", "7cc6111", "examples")
 
 def read(root: Path) -> list[SourceFile]:
     """Every file below root that parses, read as `check` reads it."""
-    tree = FsSourceTree(FileSystem())
+    tree = FsSourceTree(FileSystem(), ReadCache(FileSystem()))
     return [file for file in tree.read(root, tree.paths(root, (".py",)), standard=frozenset(), private=PRIVATE,
                                        special=SPECIAL) if file.error is None]
 

@@ -6,12 +6,13 @@ from pathlib import Path
 import pytest
 
 from xarch.modules.rules.adapters.fs_source_tree import FsSourceTree
+from xarch.modules.rules.adapters.read_cache import ReadCache
 from xarch.platform.filesystem import FileSystem
 
 
 def imports(tmp_path: Path, text: str) -> list[tuple[int, bool]]:
     (tmp_path / "x.py").write_text(text)
-    found = FsSourceTree(FileSystem()).read(tmp_path, [("x.py",)], standard=frozenset(sys.stdlib_module_names),
+    found = FsSourceTree(FileSystem(), ReadCache(FileSystem())).read(tmp_path, [("x.py",)], standard=frozenset(sys.stdlib_module_names),
                                             private="_", special=r"(?=__)\w*(?<=__)")[0]
     return sorted((i.line, i.type_only) for i in found.imports)
 

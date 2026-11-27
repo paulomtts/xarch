@@ -10,6 +10,7 @@ import pytest
 import yaml
 
 from xarch.modules.rules.adapters.fs_source_tree import FsSourceTree
+from xarch.modules.rules.adapters.read_cache import ReadCache
 from xarch.platform.filesystem import FileSystem
 
 STANDARD = frozenset(sys.stdlib_module_names)
@@ -48,7 +49,7 @@ PATHS = [("domain", "order.py"), ("domain", "use.py")]
 
 
 def read(app: Path, cache: Path | None, code: Path, private: str = HANDED["private"]):
-    tree = FsSourceTree(FileSystem(), cache=cache, code=code)
+    tree = FsSourceTree(FileSystem(), ReadCache(FileSystem(), cache, code))
     return tree.read(app, PATHS, standard=STANDARD, private=private, special=HANDED["special"])
 
 
@@ -72,7 +73,7 @@ def test_a_relative_import_whose_target_is_gone_is_read_as_unresolved_again(tmp_
     app, cache, code = project(tmp_path)
     assert [i.unresolved for i in read(app, cache, code)[1].imports] == [False]
     (app / "domain" / "order.py").unlink()
-    gone = FsSourceTree(FileSystem(), cache=cache, code=code).read(app, [("domain", "use.py")], standard=STANDARD,
+    gone = FsSourceTree(FileSystem(), ReadCache(FileSystem(), cache, code)).read(app, [("domain", "use.py")], standard=STANDARD,
                                                                    **HANDED)
     assert [i.unresolved for i in gone[0].imports] == [True]
 
