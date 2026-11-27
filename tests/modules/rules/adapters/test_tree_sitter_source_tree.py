@@ -9,6 +9,7 @@ from xarch.modules.rules.adapters.source_trees import SourceTrees
 from xarch.modules.rules.adapters.tree_sitter_source_tree import TreeSitterSourceTree
 from xarch.modules.rules.domain.errors import ReaderUnavailable
 from xarch.platform.filesystem import FileSystem
+from xarch.platform.jsonc import JsoncReader
 
 
 def missing():
@@ -16,7 +17,7 @@ def missing():
 
 
 def without_extra() -> TreeSitterSourceTree:
-    return TreeSitterSourceTree(FileSystem(), ReadCache(FileSystem()), grammars=missing)
+    return TreeSitterSourceTree(FileSystem(), ReadCache(FileSystem()), JsoncReader(), grammars=missing)
 
 
 def test_a_file_that_parses_holds_no_error_and_counts_its_lines(tmp_path):
@@ -105,7 +106,7 @@ class Counting:
 def counted(tmp_path, predefined: frozenset[str]) -> int:
     parsers = tuple(Counting(parser) for parser in TreeSitterSourceTree.grammars())
     reads = ReadCache(FileSystem(), tmp_path / "cache", tmp_path / "code")
-    tree = TreeSitterSourceTree(FileSystem(), reads, grammars=lambda: parsers)
+    tree = TreeSitterSourceTree(FileSystem(), reads, JsoncReader(), grammars=lambda: parsers)
     found = tree.read(tmp_path / "src", [("a.ts",)], standard=STANDARD, private="", special="", language="typescript",
                       predefined=predefined)
     assert found[0].error is None

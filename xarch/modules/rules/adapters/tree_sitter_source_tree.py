@@ -50,11 +50,39 @@ test's `../../src/core/x.ts` is `src.core.x`, as a Python test names it). One th
 finds no file, or is in a text read with no file is unresolved and relative, up how many folders it climbs and its
 module the steps it writes, named as the language names them.
 
-Any other specifier is an outside package, its first step the package (a scope and a name joined, `@scope/pkg`) and
-then each segment after a `/`; a builtin written without `node:` is written with it when the standard modules the
-reader is handed hold that form, but for node:sea, node:sqlite and node:test, which Node has only by that name (a
-bare `sqlite` or `test` is a package of the registry), and the import is of the standard library when they hold its first step. A specifier
-starting `#` (a name package.json's imports maps) or `/` is unresolved, its module the specifier whole.
+Any other specifier is bare, and is followed through the project's settings (below), else is an outside package, its
+first step the package (a scope and a name joined, `@scope/pkg`) and then each segment after a `/`; a builtin written
+without `node:` is written with it when the standard modules the reader is handed hold that form, but for node:sea,
+node:sqlite and node:test, which Node has only by that name (a bare `sqlite` or `test` is a package of the registry),
+and the import is of the standard library when they hold its first step. A specifier starting `/` is unresolved, its
+module the specifier whole, as is one starting `#` that the settings do not follow, and every bare one of a text read
+with no file, which has no settings.
+
+The settings that govern a file are read through the file system, below the project folder only, each file once a
+read, parsed as JSONC: the nearest tsconfig.json at or above the file's folder, up to the project folder (its
+include, files and exclude unread: the nearest config governs every file below it), and the nearest package.json the
+same way. A tsconfig's extends, a string or a list, is merged in order, each config over the ones before it and the
+extending one last, each of baseUrl and paths whole (paths is never merged entry by entry); a target written as a
+path (`./`, `../`, `/`) is read as written, else with .json added; any other is a package, looked for in the
+node_modules of the config's folder and of each folder above it, up to the project folder, as written, with .json
+added, or, for a package's bare name, its tsconfig.json (a package's exports are not read). A baseUrl, and paths when
+no baseUrl is set, are read from the folder of the config that writes them. A bare specifier is then tried, in tsc's
+order: against paths, a key written as the specifier over any pattern of one `*`, else the pattern with the longest
+prefix before it, each target with `*` replaced by what it matched followed as a relative specifier is (the first
+that finds a file wins); against baseUrl alone; a `#` specifier against package.json's imports; one naming the
+package's own name against its exports (a target or conditions with no subpath standing for `.`); keys of either
+exact or with one `*`, longest prefix first, a target a `./` path followed as a relative specifier is, a name a
+package, an array tried in order, and conditions tried as types, import, node, then default (the conditions tsc's
+NodeNext resolution takes for an ESM import). A file found is an import of that file, not relative, named by its
+steps from the project folder, bound as a relative import that climbs out of its root is. A specifier a key matches
+but whose targets find no file (built output, `./dist/x.js`, which the reader cannot map back to its source), one of
+the package's own name that its exports do not resolve, and every bare one not of the standard library of a file
+whose settings cannot be followed (an extends target not found, a cycle, a settings file that does not parse as JSONC
+or holds what tsc does not read, a baseUrl or extends outside the project folder) is unresolved, its module the
+specifier whole, never read as a package. rootDirs, moduleSuffixes and project references are not read: they change
+only a relative import whose file is missing, which is unresolved already. An outside package's exports and
+typesVersions decide only which of its files an import reaches, and the checks need only its name. So every import
+the reader cannot follow to where tsc would is unresolved, and resolution is exact.
 
 The names an import takes that the file never mentions are kept as unmentioned, by the import's line and the name
 taken: a name whose bound name no identifier or type outside an import statement and an export list mentions, and
@@ -194,9 +222,10 @@ stack, nor takes time that grows with the square of its depth.
 
 With a cache folder and the folder of the reader's own code, each file read is kept there, keyed as FsSourceTree keys
 it, with the names the language binds without an import too, and with the versions of tree-sitter and its grammars in
-the code's digest, along with each place its relative imports looked up below the project folder and whether a file
-was there: a file read again whose text is the same, read the same way, by the same code, whose relative imports find
-the same, is not parsed again.
+the code's digest, along with each place its imports looked up below the project folder and whether a file was
+there, and each settings file looked for or read for it with the digest of its text (none when it was not there): a
+file read again whose text is the same, read the same way, by the same code, whose imports find the same and whose
+settings files hold the same, is not parsed again.
 """
 from __future__ import annotations
 
@@ -234,6 +263,7 @@ from xarch.modules.rules.domain.parsed import (
 )
 from xarch.modules.rules.domain.published import CLASS, FUNCTION, METHOD, Piece
 from xarch.platform.filesystem import FileSystem
+from xarch.platform.jsonc import JsoncReader
 from xarch.profile_values.language import InterfaceMark, RecordMark
 from xarch.profile_values.testing import TableForm, TestForm
 
@@ -261,6 +291,11 @@ _PREFIXED = frozenset({"node:sea", "node:sqlite", "node:test"})
 """The builtins Node has only by their node: name: written without it, each is a package of the registry."""
 _ADDED = (".ts", ".tsx", ".d.ts")
 """The endings added, in order, to a path an import writes with none."""
+_CONDITIONS = ("types", "import", "node", "default")
+"""The conditions of a target of package.json's imports or exports, in the order they are tried: those tsc's NodeNext
+resolution takes for an ESM import."""
+_TSCONFIG, _PACKAGE = "tsconfig.json", "package.json"
+"""The settings files that govern a file: the nearest of each at or above its folder, up to the project folder."""
 _MENTIONS = frozenset({"identifier", "type_identifier", "shorthand_property_identifier"})
 """The nodes that mention a name."""
 _NAMED = _MENTIONS | {"property_identifier", "shorthand_property_identifier_pattern"}
@@ -318,8 +353,9 @@ class TreeSitterSourceTree:
 
     LANGUAGE = "typescript"
 
-    def __init__(self, fs: FileSystem, reads: ReadCache, grammars: Callable[[], tuple[Any, Any]] | None = None):
-        self._fs, self._reads, self._grammars = fs, reads, grammars or self.grammars
+    def __init__(self, fs: FileSystem, reads: ReadCache, jsonc: JsoncReader,
+                 grammars: Callable[[], tuple[Any, Any]] | None = None):
+        self._fs, self._reads, self._jsonc, self._grammars = fs, reads, jsonc, grammars or self.grammars
         self._parsers: tuple[Any, Any] | None = None
         self._version: str | None = None
 
@@ -334,14 +370,18 @@ class TreeSitterSourceTree:
         handed = (tables, immutable, interface, tuple(sorted(standard)), private, special, declared, globals,
                   tuple(sorted(predefined)))
 
+        settings = _Settings(self._fs, root.parent, self._jsonc)
+
         def parse(name: str, path: tuple[str, ...], text: str) -> tuple[SourceFile, Looked]:
-            places = _Places((root.name, *path[:-1]), root.parent, self._fs, {})
+            folder = (root.name, *path[:-1])
+            governing = settings.governing(folder)
+            places = _Places(folder, root.parent, self._fs, {}, governing)
             read = _parsed(name, path, text, parsers[1] if path[-1].endswith(TSX) else parsers[0], standard, places,
                            predefined, immutable, interface)
-            return read, tuple((places.seen or {}).items())
+            return read, (*(places.seen or {}).items(), *governing.read)
 
         return self._reads.read(self.LANGUAGE, root, paths, handed, self.version(), parse,
-                                _Places((), root.parent, self._fs).exists)
+                                _Places((), root.parent, self._fs).exists, settings.digest)
 
     def version(self) -> str:
         """A digest of the reader's own code, every source file below its folder by path and content, and of the
@@ -418,6 +458,7 @@ class _Places:
     project: Path
     fs: FileSystem
     seen: dict[tuple[str, ...], bool] | None = field(default=None, compare=False)
+    settings: _Governing | None = field(default=None, compare=False)
 
     def exists(self, steps: tuple[str, ...]) -> bool:
         """Whether steps below the project folder name a file; a place the file system cannot look up is not there."""
@@ -428,6 +469,189 @@ class _Places:
         if self.seen is not None:
             self.seen[steps] = there
         return there
+
+    def file(self, folder: tuple[str, ...], written: str) -> tuple[str, ...] | None:
+        """The file a path written relative to a folder (steps from the project folder) names, looked for as a
+        relative specifier's is; None when there is none, or it climbs above the project folder."""
+        at = _joined(folder, written)
+        if at is None:
+            return None
+        return next((steps for steps in _candidates(at, written.split("/")[-1] in ("", ".", "..")) if self.exists(steps)),
+                    None)
+
+
+@dataclass(frozen=True)
+class _Options:
+    """What a tsconfig and the configs it extends set that decides what a bare import names: baseUrl, as steps from
+    the project folder, and paths, each key with its targets, read from paths_from, the folder of the config that
+    writes them, when no baseUrl is set; None for each that none of them sets."""
+    base: tuple[str, ...] | None = None
+    paths: tuple[tuple[str, tuple[str, ...]], ...] | None = None
+    paths_from: tuple[str, ...] = ()
+
+    def over(self, later: _Options) -> _Options:
+        """These options with what a later config sets put over them, each key whole."""
+        return _Options(later.base if later.base is not None else self.base,
+                        later.paths if later.paths is not None else self.paths,
+                        later.paths_from if later.paths is not None else self.paths_from)
+
+
+@dataclass(frozen=True)
+class _Governing:
+    """The settings that govern a file's imports: the options of the nearest tsconfig; the nearest package.json, as
+    read, and its folder; whether they cannot be followed (broken); and every settings file looked for or read to
+    know them, by its steps from the project folder, with the digest of its text, None when it is not there."""
+    options: _Options = _Options()
+    package: dict = field(default_factory=dict)
+    package_folder: tuple[str, ...] = ()
+    broken: bool = False
+    read: tuple[tuple[tuple[str, ...], str | None], ...] = ()
+
+
+class _Unfollowable(Exception):
+    """The settings cannot be followed: a file of the extends chain is not there, does not parse as JSONC or holds
+    what tsc does not read, or the chain extends a file it extends from."""
+
+
+class _Settings:
+    """The settings files of a project, each read once, below the project folder only (a package an extends names is
+    found below it, in node_modules), JSONC parsed by jsonc."""
+
+    def __init__(self, fs: FileSystem, project: Path, jsonc: JsoncReader):
+        self._fs, self._project, self._jsonc = fs, project, jsonc
+        self._contents: dict[tuple[str, ...], bytes | None] = {}
+        self._governing: dict[tuple[str, ...], _Governing] = {}
+
+    def digest(self, steps: tuple[str, ...]) -> str | None:
+        """The digest of the text of the file at steps below the project folder, None when it is not there."""
+        content = self._content(steps)
+        return None if content is None else hashlib.sha256(content).hexdigest()
+
+    def governing(self, folder: tuple[str, ...]) -> _Governing:
+        """The settings that govern a file in folder, its steps from the project folder."""
+        if folder not in self._governing:
+            noted: dict[tuple[str, ...], str | None] = {}
+            try:
+                options = self._options(folder, noted)
+                package, at = self._package(folder, noted)
+                found = _Governing(options, package, at)
+            except _Unfollowable:
+                found = _Governing(broken=True)
+            self._governing[folder] = replace(found, read=tuple(noted.items()))
+        return self._governing[folder]
+
+    def _content(self, steps: tuple[str, ...]) -> bytes | None:
+        """What the file at steps holds, None when no file is there; one that cannot be read holds nothing, which
+        does not parse."""
+        if steps not in self._contents:
+            path = self._project.joinpath(*steps)
+            try:
+                self._contents[steps] = self._fs.read_bytes(path) if steps and self._fs.is_file(path) else None
+            except OSError:
+                self._contents[steps] = b""
+        return self._contents[steps]
+
+    def _document(self, steps: tuple[str, ...], noted: dict[tuple[str, ...], str | None]) -> dict | None:
+        """The object a settings file holds, noting its digest; None when it is not there."""
+        noted[steps] = self.digest(steps)
+        content = self._content(steps)
+        if content is None:
+            return None
+        try:
+            document = self._jsonc.read(content.decode("utf-8").removeprefix("\ufeff"))
+        except ValueError as e:
+            raise _Unfollowable from e
+        if not isinstance(document, dict):
+            raise _Unfollowable
+        return document
+
+    def _options(self, folder: tuple[str, ...], noted: dict[tuple[str, ...], str | None]) -> _Options:
+        """The options of the nearest tsconfig at or above folder, up to the project folder; none with no tsconfig."""
+        for depth in range(len(folder), -1, -1):
+            steps = (*folder[:depth], _TSCONFIG)
+            document = self._document(steps, noted)
+            if document is not None:
+                return self._config(steps, document, (steps,), noted)
+        return _Options()
+
+    def _config(self, steps: tuple[str, ...], document: dict, chain: tuple[tuple[str, ...], ...],
+                noted: dict[tuple[str, ...], str | None]) -> _Options:
+        """The options of the config at steps: those of each config it extends, in order, each later one over the
+        ones before, then its own over them."""
+        extends = document.get("extends")
+        targets = [extends] if isinstance(extends, str) else [] if extends is None else extends
+        if not isinstance(targets, list):
+            raise _Unfollowable
+        options = _Options()
+        for target in targets:
+            if not isinstance(target, str):
+                raise _Unfollowable
+            found = self._extended(steps[:-1], target, noted)
+            if found in chain:
+                raise _Unfollowable
+            options = options.over(self._config(found, self._document(found, noted) or {}, (*chain, found), noted))
+        return options.over(self._own(steps[:-1], document.get("compilerOptions", {})))
+
+    def _own(self, folder: tuple[str, ...], options: Any) -> _Options:
+        """The baseUrl and paths a config in folder writes, each read from that folder."""
+        if not isinstance(options, dict):
+            raise _Unfollowable
+        base, paths = options.get("baseUrl"), options.get("paths")
+        if base is not None and not isinstance(base, str):
+            raise _Unfollowable
+        if paths is not None and not (isinstance(paths, dict) and all(
+                isinstance(targets, list) and all(isinstance(target, str) for target in targets)
+                for targets in paths.values())):
+            raise _Unfollowable
+        return _Options(None if base is None else self._from(folder, base),
+                        None if paths is None else tuple((key, tuple(targets)) for key, targets in paths.items()),
+                        folder)
+
+    def _from(self, folder: tuple[str, ...], written: str) -> tuple[str, ...]:
+        """The steps from the project folder of a path a config in folder writes, relative or absolute; one outside
+        the project folder cannot be followed."""
+        path = Path(written)
+        if path.is_absolute():
+            if not path.is_relative_to(self._project):
+                raise _Unfollowable
+            folder, written = (), path.relative_to(self._project).as_posix()
+        at = _joined(folder, written)
+        if at is None:
+            raise _Unfollowable
+        return at
+
+    def _extended(self, folder: tuple[str, ...], target: str, noted: dict[tuple[str, ...], str | None]
+                  ) -> tuple[str, ...]:
+        """The config an extends written in a config in folder names: a path, as written or with .json added; a
+        package, in the node_modules of folder or of a folder above it up to the project folder, as written, with
+        .json added, or, for a package's bare name, its tsconfig.json."""
+        if target in (".", "..") or target.startswith(("./", "../", "/")):
+            at = self._from(folder, target)
+            if not at:
+                raise _Unfollowable
+            candidates = [at, (*at[:-1], f"{at[-1]}.json")]
+        else:
+            segments = tuple(segment for segment in target.split("/") if segment)
+            bare = len(segments) == (2 if target.startswith("@") else 1)
+            candidates = []
+            for depth in range(len(folder), -1, -1):
+                at = (*folder[:depth], "node_modules", *segments)
+                candidates += [at, (*at[:-1], f"{at[-1]}.json")] + ([(*at, _TSCONFIG)] if bare else [])
+        for steps in candidates:
+            noted[steps] = self.digest(steps)
+            if self._content(steps) is not None:
+                return steps
+        raise _Unfollowable
+
+    def _package(self, folder: tuple[str, ...], noted: dict[tuple[str, ...], str | None]
+                 ) -> tuple[dict, tuple[str, ...]]:
+        """The nearest package.json at or above folder, up to the project folder, and its folder; none, read at the
+        project folder, when there is none."""
+        for depth in range(len(folder), -1, -1):
+            document = self._document((*folder[:depth], _PACKAGE), noted)
+            if document is not None:
+                return document, folder[:depth]
+        return {}, ()
 
 
 def _parsed(name: str, path: tuple[str, ...], text: str, parser: Any, standard: frozenset[str],
@@ -536,16 +760,16 @@ def _statement(node: Any, source: _Text, standard: frozenset[str], places: _Plac
         return []
     line, last = _span(node, source)
     written = _written(specifier, source)[1:-1]
-    module, relative, up, of_standard, unresolved = _target(written, standard, places)
+    target = _target(written, standard, places)
     typed = _marked(node)
-    base = _reached_by(written, module, relative, up, unresolved, places)
+    base = _reached_by(target, places)
     if clause is not None:
         binds += [(_written(child, source), base) for child in clause.named_children if child.type == "identifier"]
 
     def made(names: tuple[str, ...] | None, aliases: tuple[tuple[str, str], ...] = (), type_only: bool = typed,
              every: bool = False) -> Import:
-        return Import(line, module, names, relative, up, of_standard, written, every, last, unresolved,
-                      type_only=type_only, aliases=aliases)
+        return Import(line, target.module, names, target.relative, target.up, target.standard, written, every, last,
+                      target.unresolved, type_only=type_only, aliases=aliases)
 
     whole: list[Import] = []
     named: list[tuple[str, str, bool]] = []
@@ -582,18 +806,17 @@ def _statement(node: Any, source: _Text, standard: frozenset[str], places: _Plac
     return found + whole
 
 
-def _reached_by(written: str, module: tuple[str, ...], relative: bool, up: int, unresolved: bool,
-                places: _Places | None) -> _Path | None:
+def _reached_by(target: _Target, places: _Places | None) -> _Path | None:
     """What a module an import names reaches: a file of the app by its root's name and its steps below the root (or,
-    for one written relative that climbs out of the root, its steps from the project folder), bound none of them since
-    the import names none from the top; an outside module by its steps, each of them bound; None when it is
-    unresolved."""
-    if unresolved:
+    for one written relative that climbs out of the root, or found through the project's settings, its steps from the
+    project folder), bound none of them since the import names none from the top; an outside module by its steps,
+    each of them bound; None when it is unresolved."""
+    if target.unresolved:
         return None
-    if not written.startswith("."):
-        return _Path(module, len(module))
+    if not target.app:
+        return _Path(target.module, len(target.module))
     folder = places.folder if places is not None else ()
-    return _Path((*folder[:len(folder) - up], *module) if relative else module, 0)
+    return _Path((*folder[:len(folder) - target.up], *target.module) if target.relative else target.module, 0)
 
 
 def _specifiers(node: Any, kind: str, source: _Text) -> list[tuple[str, str, bool]]:
@@ -621,30 +844,154 @@ def _call(node: Any, source: _Text, standard: frozenset[str], places: _Places | 
     if not literal:
         return Import(line, (), None, written=_written(node, source), last=last, unresolved=True)
     written = _written(first, source)[1:-1]
-    module, relative, up, of_standard, unresolved = _target(written, standard, places)
-    return Import(line, module, None, relative, up, of_standard, written, last=last, unresolved=unresolved)
+    target = _target(written, standard, places)
+    return Import(line, target.module, None, target.relative, target.up, target.standard, written, last=last,
+                  unresolved=target.unresolved)
 
 
-def _target(written: str, standard: frozenset[str],
-            places: _Places | None) -> tuple[tuple[str, ...], bool, int, bool, bool]:
-    """What a specifier names: its module, whether it is relative, how many folders it climbs, whether it is of the
-    standard library, and whether it is unresolved."""
+@dataclass(frozen=True)
+class _Target:
+    """What a specifier names: its module, whether it is relative and how many folders it climbs, whether it is of the
+    standard library, whether it is unresolved, and whether it names a file of the app."""
+    module: tuple[str, ...]
+    relative: bool = False
+    up: int = 0
+    standard: bool = False
+    unresolved: bool = False
+    app: bool = False
+
+
+def _target(written: str, standard: frozenset[str], places: _Places | None) -> _Target:
+    """What a specifier names: a relative one followed on the file system, a bare one through the settings that
+    govern the file (see the module's docstring)."""
     if written in (".", "..") or written.startswith(("./", "../")):
-        module, relative, up, unresolved = _followed(written, places)
-        return module, relative, up, False, unresolved
-    if not written or written.startswith(("#", "/")):
-        return (written,) if written else (), False, 0, False, True
+        return _followed(written, places)
+    if not written or written.startswith("/"):
+        return _Target((written,) if written else (), unresolved=True)
+    settings = places.settings if places is not None else None
+    if settings is None:
+        return _package(written, standard) if not written.startswith("#") else _Target((written,), unresolved=True)
+    return _bare(written, standard, places, settings)
+
+
+def _package(written: str, standard: frozenset[str]) -> _Target:
+    """An outside package a bare specifier names: its first step the package, a scope and a name joined, written with
+    node: when the standard library holds it so, then each segment after a `/`."""
     segments = [segment for segment in written.split("/") if segment]
     if written.startswith("@") and len(segments) > 1:
         segments[:2] = [f"{segments[0]}/{segments[1]}"]
     if f"node:{segments[0]}" in standard - _PREFIXED:
         segments[0] = f"node:{segments[0]}"
-    return tuple(segments), False, 0, segments[0] in standard, False
+    return _Target(tuple(segments), standard=segments[0] in standard)
 
 
-def _followed(written: str, places: _Places | None) -> tuple[tuple[str, ...], bool, int, bool]:
-    """What a relative specifier names (see the module's docstring): its module, whether it is still relative, how
-    many folders it climbs and whether it is unresolved."""
+def _bare(written: str, standard: frozenset[str], places: _Places, settings: _Governing) -> _Target:
+    """What a bare specifier names through the settings that govern its file, tried in tsc's order: paths, baseUrl,
+    package.json's imports for a `#` specifier, the package's own name through its exports; else an outside package.
+    One a setting matches but finds no file for, or any not of the standard library when the settings cannot be
+    followed, is unresolved."""
+    unresolved = _Target((written,), unresolved=True)
+    if settings.broken:
+        package = _package(written, standard) if not written.startswith("#") else unresolved
+        return package if package.standard else unresolved
+    options = settings.options
+    matched = _matched(written, tuple(key for key, _ in options.paths or ()))
+    if matched is not None:
+        key, star = matched
+        folder = options.base if options.base is not None else options.paths_from
+        found = next((found for target in dict(options.paths or ())[key]
+                      if (found := places.file(folder, target.replace("*", star))) is not None), None)
+        return _app(found) if found is not None else unresolved
+    if options.base is not None and (found := places.file(options.base, written)) is not None:
+        return _app(found)
+    package = settings.package
+    if written.startswith("#"):
+        return _mapped(package.get("imports"), written, standard, places, settings.package_folder) or unresolved
+    name = package.get("name")
+    if isinstance(name, str) and name and (written == name or written.startswith(f"{name}/")):
+        return _mapped(_subpaths(package.get("exports")), f".{written[len(name):]}", standard, places,
+                       settings.package_folder) or unresolved
+    return _package(written, standard)
+
+
+def _app(found: tuple[str, ...]) -> _Target:
+    """An import of the file found below the project folder, named by its steps from there, as an import written
+    relative that climbs out of its root is."""
+    return _Target(module_steps(found, _MARKS), app=True)
+
+
+def _matched(specifier: str, keys: tuple[str, ...]) -> tuple[str, str] | None:
+    """The key a specifier matches, with what its `*` stands for: a key written as the specifier over any pattern,
+    else of the patterns with one `*` that match, the one with the longest prefix before it."""
+    if specifier in keys and "*" not in specifier:
+        return specifier, ""
+    best: tuple[str, str] | None = None
+    for key in keys:
+        if key.count("*") != 1:
+            continue
+        prefix, suffix = key.split("*")
+        if (specifier.startswith(prefix) and specifier.endswith(suffix)
+                and len(specifier) >= len(prefix) + len(suffix)
+                and (best is None or len(prefix) > len(best[0].split("*")[0]))):
+            best = key, specifier[len(prefix):len(specifier) - len(suffix)]
+    return best
+
+
+def _subpaths(exports: Any) -> Any:
+    """A package.json's exports as a map of subpaths: a target, or conditions with no subpath, standing for `.`."""
+    if isinstance(exports, dict) and any(key.startswith(".") for key in exports):
+        return exports
+    return None if exports is None else {".": exports}
+
+
+def _mapped(keys: Any, specifier: str, standard: frozenset[str], places: _Places,
+            folder: tuple[str, ...]) -> _Target | None:
+    """What a specifier names through the map of package.json imports or exports (keys read from the package's
+    folder), None when no key matches or its target finds no file."""
+    if not isinstance(keys, dict):
+        return None
+    matched = _matched(specifier, tuple(key for key in keys if isinstance(key, str)))
+    return None if matched is None else _conditional(keys[matched[0]], matched[1], standard, places, folder)
+
+
+def _conditional(target: Any, star: str, standard: frozenset[str], places: _Places,
+                 folder: tuple[str, ...]) -> _Target | None:
+    """What a target of package.json's imports or exports names, its `*` replaced: a `./` path the file it finds, a
+    name a package; an array each in order, and conditions those of _CONDITIONS in that order, the first that finds
+    one; None when none does."""
+    if isinstance(target, str):
+        written = target.replace("*", star)
+        if written.startswith("./"):
+            found = places.file(folder, written)
+            return None if found is None else _app(found)
+        return None if not written or written.startswith((".", "/", "#")) else _package(written, standard)
+    if isinstance(target, list):
+        return next((found for item in target
+                     if (found := _conditional(item, star, standard, places, folder)) is not None), None)
+    if isinstance(target, dict):
+        return next((found for condition in _CONDITIONS if condition in target
+                     and (found := _conditional(target[condition], star, standard, places, folder)) is not None), None)
+    return None
+
+
+def _joined(folder: tuple[str, ...], written: str) -> tuple[str, ...] | None:
+    """The steps from the project folder of a path written relative to a folder, its `.` and `..` taken as written;
+    None when it climbs above the project folder, or is written from the root of the file system."""
+    if written.startswith("/"):
+        return None
+    at = list(folder)
+    for segment in written.split("/"):
+        if segment == "..":
+            if not at:
+                return None
+            at.pop()
+        elif segment not in ("", "."):
+            at.append(segment)
+    return tuple(at)
+
+
+def _followed(written: str, places: _Places | None) -> _Target:
+    """What a relative specifier names (see the module's docstring)."""
     segments = written.split("/")
     folder = places.folder if places is not None else ()
     at, depth, up = list(folder), 0, 0
@@ -661,9 +1008,9 @@ def _followed(written: str, places: _Places | None) -> tuple[tuple[str, ...], bo
     found = None if places is None or above else next(
         (steps for steps in _candidates(tuple(at), segments[-1] in ("", ".", "..")) if places.exists(steps)), None)
     if found is None:
-        return named, True, up, True
+        return _Target(named, True, up, unresolved=True)
     target, common = module_steps(found, _MARKS), len(folder) - up
-    return (target[common:], True, up, False) if common >= 1 else (target, False, 0, False)
+    return _Target(target[common:], True, up, app=True) if common >= 1 else _Target(target, app=True)
 
 
 def _candidates(at: tuple[str, ...], folder: bool) -> list[tuple[str, ...]]:

@@ -306,6 +306,27 @@ The rest of what a check knows of the language is one adapter, the reader that t
 `tests/architecture/test_language_seam.py` fails when any other file of xarch names the language or writes one of
 its tokens.
 
+How the TypeScript reader follows an import: a relative one (`./`, `../`, `.`, `..`) from the importing file's folder,
+to the file as written, a `.js` ending as tsc's NodeNext rules map it (`.js` to `.ts`, `.tsx`, then `.d.ts`), the
+path with no ending (`.ts`, `.tsx` and `.d.ts` added), then its folder's `index.ts` or `index.tsx`; a test's import of
+the app, climbing out of the tests' root, is named from the project folder, as a Python test names it. A bare one is
+tried, in tsc's order, against the nearest `tsconfig.json` at or above the importing file, looked for no higher than
+the project folder: its `extends` (a string or a list, merged in order, each later one over the ones before; a path,
+read with or without `.json`, or a package in `node_modules`, as written, with `.json` added, or its `tsconfig.json`),
+its `paths` (replaced whole by a config that sets them; the longest prefix before the `*` wins, an exact key over any
+pattern, and the first target that finds a file), read from `baseUrl` when it is set, else from the folder of the
+config that writes them, and `baseUrl` alone; then against the nearest `package.json`: its `imports` for a `#`
+specifier (a target a string, an array tried in order, or conditions tried as `types`, `import`, `node`, `default`)
+and, for a specifier naming the package's own `name`, its `exports` by the same rules. A file found is an import of
+that file, named from the project folder; anything else is an outside package. Listed `unresolved` instead, never read
+as a package: a `paths` or `imports` target with no source file (built output, `./dist/x.js`); every bare import not of
+the standard library of a file whose `extends` chain cannot be followed (a file not found, one that does not parse, a
+cycle, a package that only its `exports` would find); and what is not read, `rootDirs`, `moduleSuffixes` and project
+references, which change only a relative import that finds no file and is listed already. An outside package's own
+`exports` and `typesVersions` decide only which of its files an import reaches, and are not read. The `include`,
+`files` and `exclude` of a config are not read either: the nearest config governs every file below it. An edited
+settings file reads again, through the cache, every file it governs.
+
 The data file also says what its reader supplies, under `supplies`: each fact of the source a check reads (`import`,
 `class.fields`, `callback`, ...; `xarch/profile_values/capabilities.py` lists them), graded
 `exact` or `{partial: <what it misses>}`. Every key that configures a check needs the facts that check reads, which

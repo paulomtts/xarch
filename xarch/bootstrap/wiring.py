@@ -62,6 +62,7 @@ from xarch.modules.spec.application.services.publishing import PublishingService
 from xarch.modules.spec.domain.values import Architecture
 from xarch.platform.data_files import DataFileReader, DataFileWriter
 from xarch.platform.filesystem import FileSystem
+from xarch.platform.jsonc import JsoncReader
 from xarch.platform.package_data import PackageData
 from xarch.platform.toml import TomlReader
 from xarch.platform.typesafe import URL, TypeSafe
@@ -98,9 +99,11 @@ class _Controllers:
 
 def _trees(fs: FileSystem, cache: Path | None) -> SourceTrees:
     """A reader per language xarch reads, built over one file system, each reader keeping what it read in cache
-    (None: nothing)."""
+    (None: nothing); the reader that reads the project's settings files is handed the reader of JSONC they are
+    written in."""
     reads = ReadCache(fs, cache, CODE)
-    return SourceTrees(fs, {reader.LANGUAGE: reader(fs, reads) for reader in READERS})
+    return SourceTrees(fs, {reader.LANGUAGE: reader(fs, reads, JsoncReader()) if issubclass(reader, TreeSitterSourceTree)
+                            else reader(fs, reads) for reader in READERS})
 
 
 def _build_reader(tree: SourceTree) -> ReaderController:

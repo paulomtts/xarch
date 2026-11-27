@@ -9,6 +9,7 @@ from xarch.modules.rules.adapters.read_cache import ReadCache
 from xarch.modules.rules.adapters.tree_sitter_source_tree import TreeSitterSourceTree
 from xarch.modules.rules.domain.parsed import SourceFile
 from xarch.platform.filesystem import FileSystem
+from xarch.platform.jsonc import JsoncReader
 from xarch.profile_values.language import InterfaceMark, RecordMark
 
 DATA = yaml.safe_load(resources.files("xarch").joinpath("architectures", "presets", "language", "typescript.yaml")
@@ -26,7 +27,7 @@ INTERFACE = (InterfaceMark(keyword="interface"),)
 
 def tree() -> TreeSitterSourceTree:
     """The reader over the local file system, keeping nothing."""
-    return TreeSitterSourceTree(FileSystem(), ReadCache(FileSystem()))
+    return TreeSitterSourceTree(FileSystem(), ReadCache(FileSystem()), JsoncReader())
 
 
 def read_ts(project: Path, files: dict[str, str | bytes], path: str, root: str = "src", **more) -> SourceFile:

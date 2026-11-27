@@ -9,6 +9,7 @@ from xarch.kernel.source import Import
 from xarch.modules.rules.adapters.read_cache import ReadCache
 from xarch.modules.rules.adapters.tree_sitter_source_tree import ENDINGS, INDEX, TreeSitterSourceTree
 from xarch.platform.filesystem import FileSystem
+from xarch.platform.jsonc import JsoncReader
 
 FILES = {"src/vscode/config.ts": "", "src/core/manifest.ts": "", "src/core/index.ts": "", "src/core/view.tsx": "",
          "src/core/types.d.ts": "", "src/index.ts": "", "test/core/a.test.ts": "", "src/vscode/esm.mts": "",
@@ -167,7 +168,7 @@ def test_a_file_whose_import_finds_a_file_it_did_not_find_before_is_read_again(t
     (tmp_path / "code").mkdir()
     (tmp_path / "code" / "reader.py").write_text("")
     (tmp_path / "src" / "a.ts").write_text('import { b } from "./b.ts";\n')
-    tree = TreeSitterSourceTree(FileSystem(), ReadCache(FileSystem(), tmp_path / "cache", tmp_path / "code"))
+    tree = TreeSitterSourceTree(FileSystem(), ReadCache(FileSystem(), tmp_path / "cache", tmp_path / "code"), JsoncReader())
     found = []
     for _ in range(2):
         found += tree.read(tmp_path / "src", [("a.ts",)], standard=STANDARD, private="", special="",

@@ -269,6 +269,7 @@ RULED_OUT = {
         "modules/spec/domain/values.py",
         "platform/data_files.py",
         "platform/filesystem.py",
+        "platform/jsonc.py",
         "platform/package_data.py",
         "platform/toml.py",
         "platform/yaml_writer.py",

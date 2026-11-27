@@ -12,9 +12,11 @@ from xarch.kernel.source import Unparsable
 from xarch.modules.rules.domain.parsed import SourceFile
 from xarch.platform.filesystem import FileSystem
 
-Looked = tuple[tuple[tuple[str, ...], bool], ...]
+Looked = tuple[tuple[tuple[str, ...], bool | str | None], ...]
 """What a parse looked up on disk, below the root or the root's folder as the reader's own look-up names it: each
-place, by its steps, and whether a file or a folder was there."""
+place, by its steps, and whether a file or a folder was there; or each file it read beside the file parsed (a setting
+of the project that decides what its imports name), by its steps, and the digest of its text, None when it was not
+there."""
 Parse = Callable[[str, tuple[str, ...], str], tuple[SourceFile, Looked]]
 """How a reader parses a file's text: given how the file is shown, its path below the root and its text, the file
 read and what it looked up on disk."""
@@ -25,6 +27,12 @@ def _nowhere(steps: tuple[str, ...]) -> bool:
     return False
 
 
+def _unread(steps: tuple[str, ...]) -> str | None:
+    """The digest of a file read beside the file parsed, for a reader that reads none: never asked, since its entries
+    hold no such file."""
+    return None
+
+
 class ReadCache:
     """The cache folder a reader keeps the files it reads in, and the reader's own code its entries are keyed by; a
     reader with no folder or no code keeps nothing."""
@@ -33,12 +41,13 @@ class ReadCache:
         self._fs, self._cache, self._code = fs, cache, code
 
     def read(self, language: str, root: Path, paths: list[tuple[str, ...]], handed: tuple, version: str, parse: Parse,
-             exists: Callable[[tuple[str, ...]], bool] = _nowhere) -> list[SourceFile]:
+             exists: Callable[[tuple[str, ...]], bool] = _nowhere,
+             digest: Callable[[tuple[str, ...]], str | None] = _unread) -> list[SourceFile]:
         """Each file at paths below root, read as text and parsed by parse, in order; one that is not UTF-8, or
         cannot be read, as a file holding why. The entries are kept in the store of the language, root and handed,
-        written by that version of the reader's code: a file whose kept entry is fresh, by its text and by what exists
-        says of each place its parse looked up, is not parsed again, and the store is written only when what it keeps
-        changed."""
+        written by that version of the reader's code: a file whose kept entry is fresh, by its text, by what exists
+        says of each place its parse looked up and by what digest says of each file it read beside it, is not parsed
+        again, and the store is written only when what it keeps changed."""
         store = self.store_of(language, root, handed)
         stored = self.kept(store, version)
         fresh: dict[tuple[str, ...], tuple[str, Looked, SourceFile]] = {}
@@ -49,7 +58,7 @@ class ReadCache:
                 found.append(text)
                 continue
             entry = stored.get(path)
-            if self.entry_is_fresh(entry, text, exists):
+            if self.entry_is_fresh(entry, text, exists, digest):
                 fresh[path] = entry
             else:
                 read, looked = parse(self.name_of(root, path), path, text)
@@ -118,8 +127,10 @@ class ReadCache:
         """A digest of the text a file was read as, by which a kept entry is known to stand for it."""
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
-    def entry_is_fresh(self, entry: tuple | None, text: str, exists: Callable[[tuple[str, ...]], bool]) -> bool:
+    def entry_is_fresh(self, entry: tuple | None, text: str, exists: Callable[[tuple[str, ...]], bool],
+                       digest: Callable[[tuple[str, ...]], str | None] = _unread) -> bool:
         """Whether a kept entry (the text's digest, what its imports found on disk, the file read) stands for the
-        text: the same text, and every place its imports looked up still found, or not found, as it was."""
+        text: the same text, every place its imports looked up still found, or not found, as it was, and every file
+        read beside it holding the same text, or still not there."""
         return entry is not None and entry[0] == self.text_digest(text) and all(
-            exists(steps) == there for steps, there in entry[1])
+            (exists(steps) if isinstance(there, bool) else digest(steps)) == there for steps, there in entry[1])

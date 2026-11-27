@@ -14,7 +14,9 @@ All notable changes to this project are written here. The format follows
 - A language's `importing` may write `{path}`, the imported file's path from the importing one, instead of `{dotted}`;
   its other text is kept as written, braces included.
 - `language: typescript`: a reader of `.ts`, `.tsx`, `.mts` and `.cts` files built on tree-sitter, installed with the
-  extra `xarch[typescript]`; without the extra a TypeScript profile is refused, saying how to install it.
+  extra `xarch[typescript]`; without the extra a TypeScript profile is refused, saying how to install it. It follows
+  imports through tsconfig `extends`, `baseUrl` and `paths` and package.json `imports` and self-reference, and lists
+  every import it cannot follow as tsc would as `unresolved`.
 
 ### Changed
 

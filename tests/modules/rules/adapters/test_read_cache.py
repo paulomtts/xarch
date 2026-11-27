@@ -67,3 +67,11 @@ def test_an_entry_is_fresh_when_its_text_and_what_its_imports_found_are_the_same
     assert not CACHE.entry_is_fresh(entry, "y", lambda steps: True)
     assert not CACHE.entry_is_fresh(entry, "x", lambda steps: False)
     assert not CACHE.entry_is_fresh(None, "x", lambda steps: True)
+
+
+def test_an_entry_is_fresh_when_every_file_read_beside_it_holds_the_same_text_or_is_still_not_there():
+    entry = (CACHE.text_digest("x"), ((("tsconfig.json",), "d1"), (("src", "tsconfig.json"), None)), None)
+    there = {("tsconfig.json",): "d1"}
+    assert CACHE.entry_is_fresh(entry, "x", lambda steps: False, there.get)
+    assert not CACHE.entry_is_fresh(entry, "x", lambda steps: False, {**there, ("src", "tsconfig.json"): "d2"}.get)
+    assert not CACHE.entry_is_fresh(entry, "x", lambda steps: False, {("tsconfig.json",): "d3"}.get)

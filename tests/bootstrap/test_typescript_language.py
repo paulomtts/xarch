@@ -19,8 +19,8 @@ def missing():
 class WithoutExtra(TreeSitterSourceTree):
     """The reader of TypeScript as it is when the extra is not installed."""
 
-    def __init__(self, fs, reads):
-        super().__init__(fs, reads, grammars=missing)
+    def __init__(self, fs, reads, jsonc):
+        super().__init__(fs, reads, jsonc, grammars=missing)
 
 
 def checked(tmp_path, monkeypatch, readers):
