@@ -40,19 +40,12 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.bootstrap.recorded import CORPORA, archived, first_difference
 from xarch.bootstrap.wiring import build_controllers
 from xarch.modules.rules.contract import AppChecked, CheckApp
 
-CORPORA = Path(__file__).parent / "corpora"
 ARCHIVED = ["7cc6111", "df537ca"]
 """The commits archived with their profile beside the archive as plain yaml."""
-
-
-def archived(name: str, into: Path) -> Path:
-    """The archive of that name unpacked below into."""
-    with tarfile.open(CORPORA / f"{name}.tar.xz") as archive:
-        archive.extractall(into, filter="data")
-    return into
 
 
 def findings(project: Path, profile: str, app: str = "xarch") -> list[list]:
@@ -60,18 +53,6 @@ def findings(project: Path, profile: str, app: str = "xarch") -> list[list]:
     assert isinstance(checked, AppChecked)
     return ([["V", v.rule, v.file, v.line, v.message, v.fix] for v in checked.violations]
             + [["W", w.rule, w.file, w.line, w.message, w.fix] for w in checked.enforcement.weak])
-
-
-def first_difference(found: list[list], recorded: list[list]) -> str:
-    """Where two lists of findings first differ, and how, in words; "" when they are the same."""
-    for index, (one, other) in enumerate(zip(found, recorded)):
-        if one != other:
-            return f"finding {index} differs:\n  found:    {one}\n  recorded: {other}"
-    if len(found) != len(recorded):
-        extra, side = (found, "found") if len(found) > len(recorded) else (recorded, "recorded")
-        beyond = extra[min(len(found), len(recorded))]
-        return f"{len(found)} found and {len(recorded)} recorded; the first {side} beyond the other: {beyond}"
-    return ""
 
 
 @pytest.mark.parametrize("found, recorded, said", [
