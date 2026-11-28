@@ -10,7 +10,19 @@ from xarch.kernel.placement import Place
 from xarch.kernel.source import Import, Unparsable
 from xarch.modules.rules.application.logic import facts
 from xarch.modules.rules.application.logic.facts import KINDS, facts_of
-from xarch.modules.rules.domain.parsed import Call, Callback, Class, Comment, Function, Method, MethodCall, SoleCall, SourceFile, Use
+from xarch.modules.rules.domain.parsed import (
+    Call,
+    Callback,
+    Class,
+    Comment,
+    Function,
+    Method,
+    MethodCall,
+    SoleCall,
+    SourceFile,
+    Surface,
+    Use,
+)
 from xarch.modules.rules.domain.rule import EXISTING, MAY_NOT, MUST_BE_REACHED, MUST_REACH, Fact, Match, Rule
 from xarch.modules.rules.domain.vocabulary import KINDS as VOCABULARY
 from xarch.profile_values.checks import APP, TESTS, Condition, Saying, Scope
@@ -302,6 +314,13 @@ def relaying(path: str, *imports: Import) -> SourceFile:
                  id="a name an import of every name withholds is not passed on"),
     pytest.param(relaying("kernel/all.ts", star(1, "a", frozenset({"b"}))), "all.b", {"one"},
                  id="nor by a file that is no package file"),
+    pytest.param(replace(relaying("kernel/all.ts", star(1, "a")), surface=(Surface("b", True, False),)), "all.b",
+                 {"one"}, id="a declaration of the file that passes every name on shadows the name it declares"),
+    pytest.param(replace(relaying("kernel/all.ts", star(1, "a")), surface=(Surface("b", False, False),)), "all.b",
+                 {"one", "make"}, id="one it does not export does not"),
+    pytest.param(replace(relaying("kernel/all.ts", star(1, "a")), surface=(Surface("b", True, False),),
+                         exported=(("c", "b"),)), "all.b", {"one", "make"},
+                 id="nor one it exports only under another name"),
 ])
 def test_a_file_names_a_declaration_it_imports_by_its_exported_name_through_any_file_that_passes_it_on(
         barrel, imported, mentioned):

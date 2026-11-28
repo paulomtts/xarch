@@ -628,7 +628,8 @@ class Defined:
     app passes every name of on (an import of every name a module makes public), in order, each with the names that
     import withholds and so does not pass on; and the names each file of the app, a package file or not, passes on
     by name, as passed holds them (relayed), which only names-mentioned follows: import-to-definition follows passed,
-    through package files alone."""
+    through package files alone; and the names each file of the app exports a declaration of its own under, by its
+    own name, as its surface says (own), which shadow the names it passes on."""
     root: str
     classes: dict[tuple[str, ...], Place | None]
     functions: dict[tuple[str, ...], frozenset[str]]
@@ -639,6 +640,7 @@ class Defined:
     exported: dict[tuple[str, ...], dict[str, str]] = field(default_factory=dict)
     every: dict[tuple[str, ...], tuple[tuple[tuple[str, ...], frozenset[str]], ...]] = field(default_factory=dict)
     relayed: dict[tuple[str, ...], dict[str, tuple[tuple[str, ...], str]]] = field(default_factory=dict)
+    own: dict[tuple[str, ...], frozenset[str]] = field(default_factory=dict)
 
 
 class Found(NamedTuple):

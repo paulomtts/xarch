@@ -15,7 +15,8 @@ turns its language's imports and names into such paths, and a fact into the app 
                         app, also each declaration of the app it imports by the name the declaration's own file
                         exports it under, when that is not its own (a reader's exported), by its own name, followed
                         through any file of the app that passes it on, a package file or not, by name or with every
-                        name of a module but those that import withholds
+                        name of a module but those that import withholds and those the file passing them on
+                        declares itself (as its surface says), which shadow them
     import              each import as written: the module it names (path), relative, standard, type-only
     imported-name       each name an import takes, path the module and the name (the module alone for an import of
                         a whole module), the name it takes (None for a whole module); its traits are the import's,
@@ -133,7 +134,8 @@ def facts_of(app: Iterable[SourceFile], tests: Iterable[SourceFile], profile: Pr
                               *((f, steps, root if f.beside else tests_root) for f, steps, _ in tests
                                 if f.error is None)]),
                       _passed(app, root), {steps: dict(f.exported) for f, steps in parsed if f.exported},
-                      _every(app, root), _passed(app, root, any_file=True))
+                      _every(app, root), _passed(app, root, any_file=True),
+                      {steps: _own(f) for f, steps in parsed if f.surface})
     covered = {s.part: tier.name for tier in reversed(profile.tiers) for s in tier.subject}
     placed = [_covered(Read(file, steps, package, False, _placed(profile, cache, steps)), covered)
               for file, steps, package in app]
@@ -299,6 +301,13 @@ def _passed(app: Iterable[tuple[SourceFile, tuple[str, ...], bool]], root: str,
     return found
 
 
+def _own(file: SourceFile) -> frozenset[str]:
+    """The names a file of the app exports a declaration of its own top level under, by that declaration's own name, as
+    its surface says: each public one, but one it exports only under another name."""
+    renamed = {own for _, own in file.exported}
+    return frozenset(s.name for s in file.surface if s.public and s.name and s.name not in renamed)
+
+
 def _every(app: Iterable[tuple[SourceFile, tuple[str, ...], bool]],
            root: str) -> dict[tuple[str, ...], tuple[tuple[tuple[str, ...], frozenset[str]], ...]]:
     """The modules below the root each file of the app passes every name of on, by its steps below the root: each
@@ -352,9 +361,9 @@ def _exported(file: SourceFile, package: tuple[str, ...], known: frozenset[tuple
 def _exported_as(target: tuple[str, ...], name: str, known: frozenset[tuple[str, ...]], defined: Defined,
                  names_files: bool) -> str | None:
     """The own name of the declaration a name taken from target is exported as, by the file that exports it: target's
-    own, else one found through the file target passes the name on from by name (relayed), then through each module
-    target passes every name of on but those it withholds (every), in order, each once, in turn; None when no file
-    exports one under it."""
+    own, else none when target declares one of that name itself (own), which shadows what it passes on, else one found
+    through the file target passes the name on from by name (relayed), then through each module target passes every
+    name of on but those it withholds (every), in order, each once, in turn; None when no file exports one under it."""
     seen: set[tuple[tuple[str, ...], str]] = set()
     waiting: list[tuple[tuple[str, ...], str]] = [(target, name)]
     while waiting:
@@ -365,6 +374,8 @@ def _exported_as(target: tuple[str, ...], name: str, known: frozenset[tuple[str,
         own = defined.exported.get(at, {}).get(taken)
         if own is not None:
             return own
+        if taken in defined.own.get(at, ()):
+            return None
         relayed = defined.relayed.get(at, {}).get(taken)
         if relayed is not None and not (names_files and relayed[0] + (relayed[1],) in known):
             waiting.append(relayed)
