@@ -18,7 +18,9 @@ turns its language's imports and names into such paths, and a fact into the app 
                         name of a module but those that import withholds and those the file passing them on
                         declares itself (as its surface says), which shadow them; a declaration its file exports
                         with no name of its own (exported as (name, name), an anonymous default) is named
-                        only so, by `<its file's steps>:<name>`, which no file spells (see reach_name)
+                        only so, by `<its file's steps>:<name>`, which no file spells (see reach_name), and
+                        by any file that imports its file whole (a namespace, a module read by a literal), or
+                        imports, however far, a file that does
     import              each import as written: the module it names (path), relative, standard, type-only
     imported-name       each name an import takes, path the module and the name (the module alone for an import of
                         a whole module), the name it takes (None for a whole module); its traits are the import's,
@@ -137,7 +139,8 @@ def facts_of(app: Iterable[SourceFile], tests: Iterable[SourceFile], profile: Pr
                                 if f.error is None)]),
                       _passed(app, root), {steps: dict(f.exported) for f, steps in parsed if f.exported},
                       _every(app, root), _passed(app, root, any_file=True),
-                      {steps: _own(f) for f, steps in parsed if f.surface})
+                      {steps: _own(f) for f, steps in parsed if f.surface},
+                      _whole(app, root, known, profile.language.names_files))
     covered = {s.part: tier.name for tier in reversed(profile.tiers) for s in tier.subject}
     placed = [_covered(Read(file, steps, package, False, _placed(profile, cache, steps)), covered)
               for file, steps, package in app]
@@ -310,6 +313,20 @@ def _own(file: SourceFile) -> frozenset[str]:
     return frozenset(s.name for s in file.surface if s.public and s.name and s.name not in renamed)
 
 
+def _whole(app: Iterable[tuple[SourceFile, tuple[str, ...], bool]], root: str, known: frozenset[tuple[str, ...]],
+           names_files: bool) -> dict[tuple[str, ...], tuple[tuple[str, ...], ...]]:
+    """The modules below the root each file of the app takes whole (an import of a module that takes no name of it:
+    a namespace, a module read by a literal, a re-export of a namespace), by its steps below the root, in order."""
+    found: dict[tuple[str, ...], tuple[tuple[str, ...], ...]] = {}
+    for file, steps, package in app:
+        if file.error is None:
+            modules = tuple(dict.fromkeys(target for _, target, name in named_targets(
+                file.imports, steps if package else steps[:-1], known, root, names_files=names_files) if name is None))
+            if modules:
+                found[steps] = modules
+    return found
+
+
 def _every(app: Iterable[tuple[SourceFile, tuple[str, ...], bool]],
            root: str) -> dict[tuple[str, ...], tuple[tuple[tuple[str, ...], frozenset[str]], ...]]:
     """The modules below the root each file of the app passes every name of on, by its steps below the root: each
@@ -353,11 +370,31 @@ def _exported(file: SourceFile, package: tuple[str, ...], known: frozenset[tuple
     """The declarations of the app a file imports by the name their own file exports them under, by their own name:
     each name an import takes, followed through any file of the app that passes it on (see _exported_as), that its
     file exports a declaration under."""
-    found = (_exported_as(target, name, known, defined, names_files)
-             for i in file.imports
-             for _, target, name in named_targets((i,), package, known, defined.root, names_files=names_files)
-             if name is not None)
-    return frozenset(own for own in found if own is not None)
+    taken = list(named_targets(file.imports, package, known, defined.root, names_files=names_files))
+    found = {_exported_as(target, name, known, defined, names_files) for _, target, name in taken if name is not None}
+    return frozenset(own for own in found if own is not None) | _taken_whole(
+        [(target, name is None) for _, target, name in taken], defined)
+
+
+def _taken_whole(taken: list[tuple[tuple[str, ...], bool]], defined: Defined) -> frozenset[str]:
+    """The declarations with no name of their own (see _nameless) of the modules taken whole: of each module an import
+    takes whole, and, however far, of each module a module imported takes whole in turn, each once; a module taken
+    whole may pass its namespace on by any name, so any use of it counts as a use of each."""
+    found: set[str] = set()
+    seen: set[tuple[str, ...]] = set()
+    waiting = [module for module, _ in taken]
+    wholly = {module for module, whole in taken if whole}
+    while waiting:
+        module = waiting.pop()
+        if module in wholly:
+            found |= {_nameless(module, own) for name, own in defined.exported.get(module, {}).items() if name == own}
+        if module in seen:
+            continue
+        seen.add(module)
+        for inner in defined.whole.get(module, ()):
+            wholly.add(inner)
+            waiting.append(inner)
+    return frozenset(found)
 
 
 def _exported_as(target: tuple[str, ...], name: str, known: frozenset[tuple[str, ...]], defined: Defined,

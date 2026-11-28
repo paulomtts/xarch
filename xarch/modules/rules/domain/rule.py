@@ -629,7 +629,8 @@ class Defined:
     import withholds and so does not pass on; and the names each file of the app, a package file or not, passes on
     by name, as passed holds them (relayed), which only names-mentioned follows: import-to-definition follows passed,
     through package files alone; and the names each file of the app exports a declaration of its own under, by its
-    own name, as its surface says (own), which shadow the names it passes on."""
+    own name, as its surface says (own), which shadow the names it passes on; and the modules below the root each file
+    of the app takes whole (whole), whose declarations with no name of their own its users then use."""
     root: str
     classes: dict[tuple[str, ...], Place | None]
     functions: dict[tuple[str, ...], frozenset[str]]
@@ -641,6 +642,7 @@ class Defined:
     every: dict[tuple[str, ...], tuple[tuple[tuple[str, ...], frozenset[str]], ...]] = field(default_factory=dict)
     relayed: dict[tuple[str, ...], dict[str, tuple[tuple[str, ...], str]]] = field(default_factory=dict)
     own: dict[tuple[str, ...], frozenset[str]] = field(default_factory=dict)
+    whole: dict[tuple[str, ...], tuple[tuple[str, ...], ...]] = field(default_factory=dict)
 
 
 class Found(NamedTuple):

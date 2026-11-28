@@ -457,3 +457,25 @@ def test_a_declaration_its_file_exports_only_under_another_name_is_reached_by_th
     user = source("modules/docs/domain/u.ts", imp(1, "app.kernel", "c", language=BRACE), language=BRACE)
     files = facts_of([ids, barrel, user], [], replace(PROFILE, language=BRACE), "app").files
     assert files[-1].facts["names-mentioned"][0].names == frozenset({"a"})
+
+
+PAGE = source("kernel/page.ts", exported=(("default", "default"),), language=BRACE)
+"""A file whose default export has no name of its own."""
+
+
+@pytest.mark.parametrize("files, imported, mentioned", [
+    pytest.param([PAGE], imp(1, "app.kernel.page", language=BRACE), {"kernel/page:default"},
+                 id="a file taken whole uses its default with no name of its own"),
+    pytest.param([source("kernel/plain.ts", exported=(("b", "a"),), language=BRACE)],
+                 imp(1, "app.kernel.plain", language=BRACE), set(), id="a file with no such default gives nothing"),
+    pytest.param([PAGE, source("kernel/index.ts", imp(1, "app.kernel.page", language=BRACE), language=BRACE)],
+                 imp(1, "app.kernel", "ns", language=BRACE), {"kernel/page:default"},
+                 id="through a file that takes it whole, by any import of that file"),
+    pytest.param([PAGE, source("kernel/index.ts", imp(1, "app.kernel.mid", language=BRACE), language=BRACE),
+                  source("kernel/mid.ts", imp(1, "app.kernel.page", language=BRACE), language=BRACE)],
+                 imp(1, "app.kernel", language=BRACE), {"kernel/page:default"}, id="however far"),
+])
+def test_a_file_taken_whole_uses_its_default_with_no_name_of_its_own(files, imported, mentioned):
+    user = source("modules/docs/domain/u.ts", imported, language=BRACE)
+    found = facts_of([*files, user], [], replace(PROFILE, language=BRACE), "app").files
+    assert found[-1].facts["names-mentioned"][0].names == frozenset(mentioned)

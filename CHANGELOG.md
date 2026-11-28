@@ -26,7 +26,9 @@ All notable changes to this project are written here. The format follows
   every name of a module (an `export * from "./a"` barrel, which the TypeScript reader marks as withholding
   `default`, so a default export is not passed on through it, as tsc does not; a default with no name of its own,
   `export default {...}` or `export default class {}`, is named only by an import that resolves to it, through
-  barrels too, never by another file spelling `default` or importing another file's default; a name passed on or
+  barrels too, or by an import that takes its file whole (`import * as m`, `await import("./m")`, `require`,
+  `export * as ns from`, and however far through a file that does), never by another file spelling `default` or
+  importing another file's default; a name passed on or
   exported under another (`export { S5 as DEFAULT5 } from "./p5"`, `import { make3 as m3 }` then
   `export { m3 as build3 }`) is followed to the declaration it names; a declaration of the barrel's own
   of that name shadows the name, as in tsc, so `import { b } from "./all"` names `all.ts`'s own `b`, not an `a`
@@ -46,7 +48,8 @@ All notable changes to this project are written here. The format follows
   body), and that declaration is itself used: another file of the app names it, by any name it is exported under,
   through barrels, the default included (the port's own file, package files and, for ports, the wiring aside), or
   `guards.dead-code.entry_points` lists it (an entry leads on to what its surface reaches; an entry that names an
-  interface or object type itself accepts it, as it accepts a function). So another file that passes an object literal uses it without naming it,
+  interface or object type itself accepts it for `tests_only`, as it accepts a function, and never excuses a port
+  from the ports check). So another file that passes an object literal uses it without naming it,
   while an exported `Clock` that only an exported `const SYSTEM: Clock` nothing uses refers to is reported, and a chain
   of such types that nothing uses is reported whole, in one run. A test naming the declaration does not count, nor does
   an entry of `known`. The reader says only what each declaration of the top level refers to (`SourceFile.surface`); the

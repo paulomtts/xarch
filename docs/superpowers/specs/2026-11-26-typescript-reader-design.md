@@ -476,7 +476,12 @@ spells `default`, and so kept every anonymous default of the app used, its surfa
 such a declaration only when an import resolves to it, by `<its file's steps>:<name>`, which no file spells, and the
 engine reaches it by the same key (`facts.reach_name`), with no word of TypeScript. A named default and an alias are
 named by the declaration's own name once an import resolves to them, and otherwise compared by spelling as every name
-is.
+is. A file taken whole (a namespace import, a dynamic import or `require` of a literal, `export * as ns from`) hands
+its users the namespace, which they may pass on, destructure or index without ever spelling `default`, so such an
+import counts as a use of each declaration of that file with no name of its own, and so does any import of a file
+that takes it whole, however far (`Defined.whole`). An import with no name at all (`import "./m"`) is read the same,
+the one place this errs towards a use. An entry of `entry_points` never excuses a port from the ports check: it acts
+on `tests_only` and on what its declaration's surface reaches.
 
 ## 5. Data files
 

@@ -221,6 +221,26 @@ def test_an_entry_point_accepts_a_shape_itself(tmp_path):
         [("src/extension.ts", 3)], [("src/core/api.ts", 1), ("src/core/api.ts", 3)])
 
 
+PAGE = "export interface Port { go(): number }\n\nexport default function (p: Port): number {\n  return p.go();\n}\n"
+"""A file whose default export, with no name of its own, takes a port."""
+
+
+@pytest.mark.parametrize("extra, imports, taking", [
+    pytest.param({}, "", '  const m = await import("./core/page.ts");\n  return m.default({ go: () => 1 });\n',
+                 id="a literal dynamic import"),
+    pytest.param({}, 'import * as page from "./core/page.ts";\n', "  return page.default({ go: () => 1 });\n",
+                 id="a namespace import"),
+    pytest.param({}, "", '  const r = require("./core/page.ts");\n  return r.default({ go: () => 1 });\n',
+                 id="a require"),
+    pytest.param({"src/core/index.ts": 'export * as ns from "./page.ts";\n'}, 'import { ns } from "./core/index.ts";\n',
+                 "  return ns.default({ go: () => 1 });\n", id="a namespace a barrel passes on"),
+])
+def test_an_anonymous_default_of_a_file_taken_whole_is_used(tmp_path, extra, imports, taking):
+    files = {**extra, "src/core/page.ts": PAGE,
+             "src/extension.ts": f"{imports}export async function activate(): Promise<number> {{\n{taking}}}\n"}
+    assert found(checked(tmp_path, files, DEAD_CODE)) == []
+
+
 def test_a_default_export_is_not_passed_on_by_a_barrel_of_every_name_as_tsc_does_not(tmp_path):
     files = {"src/core/a.ts": "export default function a(): number {\n  return 1;\n}\n",
              "src/core/index.ts": 'export * from "./a.ts";\n',
