@@ -48,8 +48,12 @@ def imported(project, files: dict[str, str], text: str):
                  (("src", "b", "m"), False, False), id="an exact key over a pattern"),
     pytest.param({"tsconfig.json": TS({"paths": {"@x/*": ["src/missing/*", "src/core/*"]}})}, "@x/m",
                  (("src", "core", "m"), False, False), id="the first target that finds a file"),
-    pytest.param({"tsconfig.json": TS({"paths": {"@x/*": ["src/missing/*"]}})}, "@x/m", (("@x/m",), False, True),
-                 id="a match with no file"),
+    pytest.param({"tsconfig.json": TS({"paths": {"@x/*": ["src/missing/*"]}})}, "@x/m", (("@x/m",), False, False),
+                 id="a match with no file goes on to the package"),
+    pytest.param({"tsconfig.json": TS({"baseUrl": "src", "paths": {"core/*": ["missing/*"]}})}, "core/m",
+                 (("src", "core", "m"), False, False), id="a match with no file goes on to baseUrl"),
+    pytest.param({"tsconfig.json": TS({"paths": {"#x/*": ["src/missing/*"]}})}, "#x/m", (("#x/m",), False, True),
+                 id="a match with no file and nothing after it is unresolved"),
     pytest.param({"tsconfig.json": TS({"baseUrl": "src"})}, "core/m", (("src", "core", "m"), False, False), id="baseUrl alone"),
     pytest.param({"tsconfig.json": TS({"baseUrl": "src"})}, "vscode", (("vscode",), False, False),
                  id="baseUrl alone, finding no file, leaves a package"),
@@ -98,6 +102,17 @@ def imported(project, files: dict[str, str], text: str):
 def test_a_bare_specifier_is_resolved_as_tsc_resolves_it(tmp_path, files, specifier, expected):
     found = imported(tmp_path / "p", files, f'import {{ m }} from "{specifier}";\n')
     assert [(i.module, i.relative, i.unresolved) for i in found] == [expected]
+
+
+@pytest.mark.parametrize("specifier, expected", [
+    pytest.param("node:test", (("node:test",), True, False), id="node:test"),
+    pytest.param("vscode", (("vscode",), False, False), id="an outside package"),
+    pytest.param("fs", (("node:fs",), True, False), id="a builtin written bare"),
+])
+def test_a_catch_all_paths_pattern_that_finds_no_file_goes_on_as_tsc_does(tmp_path, specifier, expected):
+    found = imported(tmp_path / "p", {"tsconfig.json": TS({"paths": {"*": ["types/*"]}})},
+                     f'import {{ m }} from "{specifier}";\n')
+    assert [(i.module, i.standard, i.unresolved) for i in found] == [expected]
 
 
 def test_a_tsconfig_above_the_project_folder_is_never_read(tmp_path):

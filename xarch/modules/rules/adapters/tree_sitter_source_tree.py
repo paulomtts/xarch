@@ -77,8 +77,9 @@ import, node and default taken and any other passed over, the next one tried whe
 walks them (the conditions its NodeNext resolution takes for an ESM import; node is taken under moduleResolution
 bundler too, where tsc would pass it over, so such a project's import with a node condition before the one tsc takes
 is followed to the node target). A file found is an import of that file, not relative, named by its
-steps from the project folder, bound as a relative import that climbs out of its root is. A specifier a key matches
-but whose targets find no file (built output, `./dist/x.js`, which the reader cannot map back to its source), one of
+steps from the project folder, bound as a relative import that climbs out of its root is. A paths key whose targets
+find no file goes on to baseUrl and the steps after it, as tsc does. A specifier an imports key matches but whose
+targets find no file (built output, `./dist/x.js`, which the reader cannot map back to its source), one of
 the package's own name that its exports do not resolve, and every bare one not of the standard library of a file
 whose settings cannot be followed (an extends target not found, a cycle, a settings file that does not parse as JSONC
 or holds what tsc does not read, a baseUrl or extends outside the project folder) is unresolved, its module the
@@ -930,8 +931,8 @@ def _package(written: str, standard: frozenset[str]) -> _Target:
 def _bare(written: str, standard: frozenset[str], places: _Places, settings: _Governing) -> _Target:
     """What a bare specifier names through the settings that govern its file, tried in tsc's order: paths, baseUrl,
     package.json's imports for a `#` specifier, the package's own name through its exports; else an outside package.
-    One a setting matches but finds no file for, or any not of the standard library when the settings cannot be
-    followed, is unresolved."""
+    A paths key that matches but finds no file goes on to the next, as tsc does. One imports or exports match but
+    finds no file for, or any not of the standard library when the settings cannot be followed, is unresolved."""
     unresolved = _Target((written,), unresolved=True)
     if settings.broken:
         package = _package(written, standard) if not written.startswith("#") else unresolved
@@ -943,7 +944,8 @@ def _bare(written: str, standard: frozenset[str], places: _Places, settings: _Go
         folder = options.base if options.base is not None else options.paths_from
         found = next((found for target in dict(options.paths or ())[key]
                       if (found := places.file(folder, target.replace("*", star))) is not None), None)
-        return _app(found) if found is not None else unresolved
+        if found is not None:
+            return _app(found)
     if options.base is not None and (found := places.file(options.base, written)) is not None:
         return _app(found)
     package = settings.package

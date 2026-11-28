@@ -329,8 +329,10 @@ specifier (a target a string, an array tried in order, or conditions walked in t
 taking `types`, `import`, `node` and `default` and passing over any other, the next tried when one finds no file, as
 tsc does; `node` is taken under `moduleResolution: bundler` too, where tsc passes it over)
 and, for a specifier naming the package's own `name`, its `exports` by the same rules. A file found is an import of
-that file, named from the project folder; anything else is an outside package. Listed `unresolved` instead, never read
-as a package: a `paths` or `imports` target with no source file (built output, `./dist/x.js`); every bare import not of
+that file, named from the project folder; anything else is an outside package. A `paths` key whose targets find no
+file goes on to `baseUrl` and the steps after it, as tsc does, so a catch-all `"*"` key leaves `node:test` and
+`vscode` packages. Listed `unresolved` instead, never read as a package: an `imports` or self-reference `exports`
+target with no source file (built output, `./dist/x.js`); every bare import not of
 the standard library of a file whose `extends` chain cannot be followed (a file not found, one that does not parse, a
 cycle, a package that only its `exports` would find); and what is not read, `rootDirs`, `moduleSuffixes` and project
 references, which change only a relative import that finds no file and is listed already. An outside package's own

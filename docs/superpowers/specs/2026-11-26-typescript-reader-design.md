@@ -204,8 +204,11 @@ These can all stay as they are:
 
   A specifier that one of these resolves to a file is an import of that file: absolute steps from the project folder
   when the file lies below `root.parent`, with `relative=False` since it was not written relative, and unresolved
-  otherwise. A specifier that one of them matches but that finds no file is `unresolved=True`, never read as a
-  package. Anything left is an outside package:
+  otherwise. A `paths` key that matches but finds no file goes on to the next step, as tsc does; a specifier that
+  `imports` or `exports` matches but that finds no file is `unresolved=True`, never read as a package. *Corrected
+  during implementation: this first said a `paths` match with no file is unresolved too, so a catch-all `"*"` key made
+  every bare import, `node:test` and `vscode` among them, unresolved; tsc goes on to `baseUrl` and the packages.*
+  Anything left is an outside package:
   - The first step is the package: `vscode`, `@scope/pkg`, or `node:<name>` (C3). Each `/` segment after it is a step.
   - `standard` is true when the first step is in the handed `standard` set.
 - **Statements that are imports.** Each gives one `Import` at its first line, with `last` set when it spans more:
@@ -285,7 +288,9 @@ does not type-check that file, and editors resolve it with the nearest config to
 - **Targets.** Each target, with `*` replaced by what the pattern matched, is read from `baseUrl` when it is set, else
   from the folder of the config that writes `paths` (TS 4.1+). It is then resolved as a relative specifier is (4.2:
   as written, `.js` to `.ts`, extensionless, `index.ts`). Targets are tried in order, and the first that finds a file
-  wins. A key that matches but finds no file is `unresolved`, as tsc reports it.
+  wins. A key that matches but finds no file goes on to `baseUrl` alone and then the steps after it, as tsc does,
+  and the specifier is unresolved only when they find nothing either (a `#` specifier `imports` does not resolve, a
+  self-reference `exports` does not). *Corrected during implementation: this first said such a key is `unresolved`.*
 - **`baseUrl` alone.** A bare specifier is also tried below `baseUrl`, before it is taken for a package, as tsc does.
 
 **package.json `imports` (`#x`).**
@@ -306,7 +311,8 @@ self-reference) is resolved through that package.json's `exports` by the same ru
 standing for the bare name. One that `exports` does not resolve is `unresolved`.
 
 **What stays unresolved, and why the grade is still exact.** These are listed `unresolved`:
-- a `paths` or `imports` target with no source file (built output);
+- an `imports` or self-reference `exports` target with no source file (built output); a `paths` target with no
+  source file goes on to the next step instead, as tsc does;
 - an unfollowable `extends` chain (every bare specifier it governs);
 - `rootDirs`, `moduleSuffixes` and project references, which are not read. They change resolution only for a relative
   import whose file is missing, and such an import is unresolved already.
