@@ -2,7 +2,7 @@
 guards filled in, or refused naming the file with every problem."""
 import pytest
 
-from tests.modules.spec.format_files import KEYS_DOCUMENT
+from tests.modules.spec.format_files import FORMAT, KEYS_DOCUMENT
 from xarch.modules.spec.application.logic.key_catalogue import catalogue_of
 from xarch.modules.spec.domain.errors import InvalidArchitecture
 from xarch.modules.spec.domain.key_table import KEYS, SLOTS
@@ -110,3 +110,12 @@ def test_the_texts_that_say_a_public_name_say_it_by_the_reader_and_never_by_the_
     said = f"{text.meaning} {text.accepts}"
     assert "%private%" not in said
     assert "the language's reader says" in said
+
+
+def test_the_texts_of_the_dead_code_keys_are_wrapped_at_the_files_width():
+    lines = FORMAT.joinpath("keys.yaml").read_text(encoding="utf-8").splitlines()
+    starts = [at for at, line in enumerate(lines) if line.startswith("  guards.dead-code")]
+    ends = [next(at for at in range(start + 1, len(lines)) if lines[at].startswith("  ") and lines[at][2] != " ")
+            for start in starts]
+    wide = [lines[at] for start, end in zip(starts, ends) for at in range(start, end) if len(lines[at]) > 120]
+    assert wide == []
