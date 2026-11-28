@@ -48,7 +48,11 @@ and its module the found file's steps below that folder. When it climbs out of t
 folder (the project folder), it is an import from the top: its module the file's steps from the project folder (so a
 test's `../../src/core/x.ts` is `src.core.x`, as a Python test names it). One that climbs above the project folder,
 finds no file, or is in a text read with no file is unresolved and relative, up how many folders it climbs and its
-module the steps it writes, named as the language names them.
+module the steps it then writes below the folder it climbs to, each `..` taken as written (`./a/../b` is b, and
+`../x/../../b` climbs 2 to b), named as the language names a file: a compiled file's ending (.js, .jsx, .mjs, .cjs)
+read as the ending of the file it stands for, so that `./gone.js` is gone as `./config.js` is config, no ending of the
+language, an index file standing for its folder, any other ending kept (`./styles.css` is styles.css), and a path
+naming a folder kept as written.
 
 Any other specifier is bare, and is followed through the project's settings (below), else is an outside package, its
 first step the package (a scope and a name joined, `@scope/pkg`) and then each segment after a `/`; a builtin written
@@ -1069,23 +1073,38 @@ def _followed(written: str, places: _Places | None) -> _Target:
     """What a relative specifier names (see the module's docstring)."""
     segments = written.split("/")
     folder = places.folder if places is not None else ()
-    at, depth, up = list(folder), 0, 0
+    steps: list[str] = []
+    up = 0
     for segment in segments:
         if segment == "..":
-            depth -= 1
-            up = max(up, -depth)
-            at = at[:-1]
+            if steps:
+                steps.pop()
+            else:
+                up += 1
         elif segment not in ("", "."):
-            depth += 1
-            at.append(segment)
+            steps.append(segment)
     above = up > len(folder)
-    named = module_steps(tuple(segment for segment in segments if segment not in ("", ".", "..")), _MARKS)
+    at = [*folder[:len(folder) - up], *steps]
     found = None if places is None or above else next(
         (steps for steps in _candidates(tuple(at), segments[-1] in ("", ".", "..")) if places.exists(steps)), None)
     if found is None:
-        return _Target(named, True, up, unresolved=True)
+        return _Target(_as_named(tuple(steps), segments[-1] in ("", ".", "..")), True, up, unresolved=True)
     target, common = module_steps(found, _MARKS), len(folder) - up
     return _Target(target[common:], True, up, app=True) if common >= 1 else _Target(target, app=True)
+
+
+def _as_named(steps: tuple[str, ...], folder: bool) -> tuple[str, ...]:
+    """The steps a relative specifier that finds no file writes below the folder it climbs to, named as the language
+    names a file: a compiled file's ending (`.js`, `.jsx`, `.mjs`, `.cjs`) read as the ending of the file it stands
+    for, then no ending of the language, and an index file standing for its folder; any other ending kept, and a
+    folder (written ending in `/`, `.` or `..`) kept as written."""
+    if folder or not steps:
+        return steps
+    compiled = next((ending for ending in _COMPILED if steps[-1].endswith(ending)), None)
+    if compiled is not None:
+        last = steps[-1]
+        steps = (*steps[:-1], last.removesuffix(compiled) + _COMPILED[compiled][0])
+    return module_steps(steps, _MARKS)
 
 
 def _candidates(at: tuple[str, ...], folder: bool) -> list[tuple[str, ...]]:

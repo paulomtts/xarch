@@ -62,6 +62,10 @@ All notable changes to this project are written here. The format follows
   leaves unresolved says, after its module, which file and why (`... names no file of the app: the settings that
   govern its file cannot be followed: tsconfig.json does not parse as JSONC: ...`), and the JSON document's
   `unresolved` items carry it as `why`, `null` for an import whose reader says no more, as Python's never does.
+- A TypeScript relative import that finds no file is named by what it writes: its `..` steps are taken where they are
+  written (`./a/../b` is `b`, and `../x/../../b` climbs two folders to `b`, where both read as `a.b` and `x.b`), and a
+  compiled ending is read as the file it stands for (`./gone.js` is `gone`, as a `./config.js` found is `config`),
+  any other ending kept.
 - `shared` no longer stops with an error on a relative import (`from ..kernel.ids import make`, or TypeScript's
   `import { a } from "../core/a.ts"`): it reads the import from the importing file's folder, as the other checks do.
 

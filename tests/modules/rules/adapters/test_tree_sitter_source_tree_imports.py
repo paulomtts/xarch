@@ -39,6 +39,23 @@ def test_a_relative_specifier_names_the_file_it_finds(tmp_path, specifier, modul
     assert imported == Import(1, module, ("a",), relative, up, written=specifier, unresolved=unresolved)
 
 
+@pytest.mark.parametrize("specifier, module, up", [
+    pytest.param("./a/../gone.ts", ("gone",), 0, id="a folder entered and left again is no step"),
+    pytest.param("../x/../../gone", ("gone",), 2, id="a climb after a step counts as a climb"),
+    pytest.param("./gone.js", ("gone",), 0, id="NodeNext's .js names the file it stands for"),
+    pytest.param("./gone.mjs", ("gone",), 0, id=".mjs too"),
+    pytest.param("./gone/index.js", ("gone",), 0, id="an index file written compiled stands for its folder"),
+    pytest.param("./styles.css", ("styles.css",), 0, id="an ending of no file the language reads is kept"),
+    pytest.param("./gone.js/", ("gone.js",), 0, id="a folder is named as written"),
+    pytest.param("./gone.ts/..", (), 0, id="a folder left again names the folder climbed to"),
+])
+def test_an_unresolved_relative_specifier_is_named_by_where_it_climbs_to_and_the_file_it_names(tmp_path, specifier,
+                                                                                               module, up):
+    files = FILES | {"src/vscode/x.ts": f'import {{ a }} from "{specifier}";\n'}
+    (imported,) = read_ts(tmp_path, files, "vscode/x.ts").imports
+    assert (imported.module, imported.relative, imported.up, imported.unresolved) == (module, True, up, True)
+
+
 @pytest.mark.parametrize("file, specifier, expected", [
     pytest.param("core/x.ts", ".", Import(1, (), ("a",), True, 0, written="."), id="this folder's index"),
     pytest.param("core/x.ts", "./", Import(1, (), ("a",), True, 0, written="./"), id="with a slash"),

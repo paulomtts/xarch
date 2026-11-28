@@ -195,7 +195,10 @@ These can all stay as they are:
     gives `up=1, module=("core","manifest")`).
   - **Climbing out of its root to a file below `root.parent`:** absolute steps from the project folder (B4).
   - **Above `root.parent`, or no file found:** `unresolved=True`, with `module` the steps as written. This is
-    Python's rule.
+    Python's rule. *Corrected during implementation: "as written" is the steps below the folder the specifier climbs
+    to, each `..` taken where it is written (`./a/../b` is `b`, `../x/../../b` climbs 2 to `b`), and a compiled
+    ending read as the file it stands for (`./gone.js` is `gone`, as a `./config.js` found is `config`); it first
+    dropped every `..` after the first step and kept `.js`, so the module misstated what was written.*
 - **Bare specifiers** are tried against the project's settings first (section 4.4), in tsc's order:
   1. `paths`.
   2. `baseUrl`.
