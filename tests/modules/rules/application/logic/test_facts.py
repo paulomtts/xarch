@@ -7,7 +7,7 @@ import pytest
 
 from tests.modules.rules.builders import BRACE, PERCENT, PROFILE, imp, in_tests, profile, source
 from xarch.kernel.placement import Place
-from xarch.kernel.source import Unparsable
+from xarch.kernel.source import Import, Unparsable
 from xarch.modules.rules.application.logic.facts import KINDS, facts_of
 from xarch.modules.rules.domain.parsed import Call, Callback, Class, Comment, Function, Method, MethodCall, SoleCall, SourceFile, Use
 from xarch.modules.rules.domain.rule import EXISTING, MAY_NOT, MUST_BE_REACHED, MUST_REACH, Fact, Match, Rule
@@ -277,6 +277,27 @@ def test_a_file_names_a_declaration_it_imports_by_the_name_its_own_file_exports_
     other = source("modules/docs/domain/b.ts", imp(1, "app.kernel.other", "default", language=BRACE), language=BRACE)
     files = facts_of([ids, user, other], [], replace(PROFILE, language=BRACE), "app").files
     assert [f.facts["names-mentioned"][0].names for f in files] == [frozenset(), frozenset({"one", "make"}), frozenset()]
+
+
+def star(line: int, module: str) -> Import:
+    """`export * from "./<module>"`, as a reader of a language that writes one hands it over."""
+    return Import(line, (module,), ("*",), True, 0, written=f"./{module}", every=True)
+
+
+@pytest.mark.parametrize("defining, barrels", [
+    pytest.param("kernel/a.ts", {"kernel/index.ts": ("a",)}, id="a barrel"),
+    pytest.param("kernel/sub/a.ts", {"kernel/index.ts": ("sub",), "kernel/sub/index.ts": ("a",)},
+                 id="a barrel of a barrel"),
+])
+def test_a_file_names_a_declaration_it_imports_by_its_exported_name_through_a_barrel_that_passes_on_every_name(
+        defining, barrels):
+    ids = source(defining, functions=(Function(1, "make"),), exported=(("b", "make"),), language=BRACE)
+    passing = [source(path, *(star(n, module) for n, module in enumerate(modules, 1)), language=BRACE)
+               for path, modules in barrels.items()]
+    user = source("modules/docs/domain/u.ts", imp(1, "app.kernel", "b", language=BRACE), named=frozenset({"one"}),
+                  language=BRACE)
+    files = facts_of([ids, *passing, user], [], replace(PROFILE, language=BRACE), "app").files
+    assert files[-1].facts["names-mentioned"][0].names == frozenset({"one", "make"})
 
 
 def near(path: str, *imports, **fields):

@@ -619,7 +619,8 @@ class Defined:
     name alone; and the names each package file of the app, by its steps below the root, takes by an import of the
     app and so passes on, each by the name it binds, with the module below the root it takes it from and the name it
     takes there; and the declarations each file of the app exports under another name than its own, by its steps
-    below the root, each by the name exported (see SourceFile.exported)."""
+    below the root, each by the name exported (see SourceFile.exported); and the modules below the root each package
+    file of the app passes every name of on (an import of every name a module makes public), in order."""
     root: str
     classes: dict[tuple[str, ...], Place | None]
     functions: dict[tuple[str, ...], frozenset[str]]
@@ -628,6 +629,7 @@ class Defined:
     bases: dict[tuple[str, ...], tuple[tuple[str, ...], ...]] = field(default_factory=dict)
     passed: dict[tuple[str, ...], dict[str, tuple[tuple[str, ...], str]]] = field(default_factory=dict)
     exported: dict[tuple[str, ...], dict[str, str]] = field(default_factory=dict)
+    every: dict[tuple[str, ...], tuple[tuple[str, ...], ...]] = field(default_factory=dict)
 
 
 class Found(NamedTuple):

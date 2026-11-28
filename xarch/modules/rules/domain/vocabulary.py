@@ -219,7 +219,8 @@ KINDS: tuple[Kind, ...] = (
          needs=("file",), field_needs={"no-statements": ("function.statements",),
                                        "exceptions-only": (*_CLASS_EXCEPTION, "function"), "lines": ("file.lines",)}),
     Kind("names-mentioned", "every name the file mentions, annotations included, and each declaration of the app it "
-         "imports by a name its own file exports it under, as one fact at line 0", ("line", "mentions"),
+         "imports by a name its own file exports it under, followed through the files that pass it on, by name or with "
+         "every name another file makes public, as one fact at line 0", ("line", "mentions"),
          needs=("named",)),
     Kind("import", "each import as written", ("line", "path", "written", "relative", "standard", "type-only",
                                               "unresolved"),

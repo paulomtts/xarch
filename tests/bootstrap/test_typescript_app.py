@@ -143,6 +143,15 @@ def test_a_typescript_type_used_by_its_shape_is_no_dead_code(tmp_path, core, dea
         dead, weak)
 
 
+def test_a_declaration_imported_by_its_exported_name_through_a_barrel_of_every_name_is_no_dead_code(tmp_path):
+    files = {"src/core/a.ts": "function a(): number {\n  return 1;\n}\n\nexport { a as b };\n",
+             "src/core/index.ts": 'export * from "./a.ts";\n',
+             "src/vscode/v.ts": 'import { b as one } from "../core/index.ts";\n\nexport const v = one();\n'}
+    result = checked(tmp_path, files, DEAD_CODE)
+    assert (found(result), [(w.file, w.line, w.rule) for w in result.enforcement.weak]) == (
+        [], [("src/extension.ts", 3, "dead-code")])
+
+
 def test_a_computed_import_is_unresolved_and_no_libraries_finding(tmp_path):
     core = ("export async function a(name: string): Promise<number> {\n  const m = await import(name);\n"
             "  return m.n;\n}\n")

@@ -13,7 +13,8 @@ turns its language's imports and names into such paths, and a fact into the app 
                         top-level function; lines how many lines it holds
     names-mentioned     every name the file mentions, annotations included, by its last step alone; for a file of the
                         app, also each declaration of the app it imports by the name the declaration's own file
-                        exports it under, when that is not its own (a reader's exported), by its own name
+                        exports it under, when that is not its own (a reader's exported), by its own name, followed
+                        through the package files that pass it on, by name or with every name of a module
     import              each import as written: the module it names (path), relative, standard, type-only
     imported-name       each name an import takes, path the module and the name (the module alone for an import of
                         a whole module), the name it takes (None for a whole module); its traits are the import's,
@@ -128,7 +129,8 @@ def facts_of(app: Iterable[SourceFile], tests: Iterable[SourceFile], profile: Pr
                       _bases([*((f, steps, root) for f, steps in parsed),
                               *((f, steps, root if f.beside else tests_root) for f, steps, _ in tests
                                 if f.error is None)]),
-                      _passed(app, root), {steps: dict(f.exported) for f, steps in parsed if f.exported})
+                      _passed(app, root), {steps: dict(f.exported) for f, steps in parsed if f.exported},
+                      _every(app, root))
     covered = {s.part: tier.name for tier in reversed(profile.tiers) for s in tier.subject}
     placed = [_covered(Read(file, steps, package, False, _placed(profile, cache, steps)), covered)
               for file, steps, package in app]
@@ -291,6 +293,19 @@ def _passed(app: Iterable[tuple[SourceFile, tuple[str, ...], bool]],
     return found
 
 
+def _every(app: Iterable[tuple[SourceFile, tuple[str, ...], bool]],
+           root: str) -> dict[tuple[str, ...], tuple[tuple[str, ...], ...]]:
+    """The modules below the root each package file of the app passes every name of on, by its steps below the root:
+    each module an import of every name a module makes public takes, in order."""
+    found: dict[tuple[str, ...], tuple[tuple[str, ...], ...]] = {}
+    for file, steps, package in app:
+        if package and file.error is None:
+            modules = tuple(base for i in file.imports if i.every for base, _ in imported_names(i, steps, root))
+            if modules:
+                found[steps] = modules
+    return found
+
+
 def _named_definitions(i: Import, package: tuple[str, ...], known: frozenset[tuple[str, ...]], defined: Defined,
                        names_files: bool) -> Iterator[tuple[int, tuple[str, ...], str | None]]:
     """What named_targets yields of the import, each name taken from a package file that passes it on followed to
@@ -298,21 +313,50 @@ def _named_definitions(i: Import, package: tuple[str, ...], known: frozenset[tup
     (when the language says an imported name may name a file, names_files), or to the module that takes it by no
     import, with the name it has there."""
     for line, target, name in named_targets((i,), package, known, defined.root, names_files=names_files):
-        seen: set[tuple[tuple[str, ...], str]] = set()
-        while name is not None and name in defined.passed.get(target, {}) and (target, name) not in seen:
-            seen.add((target, name))
-            target, name = defined.passed[target][name]
-            if names_files and target + (name,) in known:
-                target, name = target + (name,), None
-        yield line, target, name
+        yield (line, *_passed_on(target, name, known, defined, names_files))
+
+
+def _passed_on(target: tuple[str, ...], name: str | None, known: frozenset[tuple[str, ...]], defined: Defined,
+               names_files: bool) -> tuple[tuple[str, ...], str | None]:
+    """A name taken from a module followed through each package file that passes it on by name, each once (see
+    _named_definitions)."""
+    seen: set[tuple[tuple[str, ...], str]] = set()
+    while name is not None and name in defined.passed.get(target, {}) and (target, name) not in seen:
+        seen.add((target, name))
+        target, name = defined.passed[target][name]
+        if names_files and target + (name,) in known:
+            target, name = target + (name,), None
+    return target, name
 
 
 def _exported(file: SourceFile, package: tuple[str, ...], known: frozenset[tuple[str, ...]], defined: Defined,
               names_files: bool) -> frozenset[str]:
     """The declarations of the app a file imports by the name their own file exports them under, by their own name:
-    each name an import takes, followed where it is defined, that its file exports a declaration under."""
-    return frozenset(own for i in file.imports for _, target, name in _named_definitions(i, package, known, defined, names_files)
-                     if name is not None and (own := defined.exported.get(target, {}).get(name)) is not None)
+    each name an import takes, followed where it is defined, through the package files that pass every name of a
+    module on too, that its file exports a declaration under."""
+    found = (_exported_as(target, name, known, defined, names_files)
+             for i in file.imports for _, target, name in _named_definitions(i, package, known, defined, names_files)
+             if name is not None)
+    return frozenset(own for own in found if own is not None)
+
+
+def _exported_as(target: tuple[str, ...], name: str, known: frozenset[tuple[str, ...]], defined: Defined,
+                 names_files: bool) -> str | None:
+    """The own name of the declaration a name taken from target is exported as, by the file that exports it: target's
+    own, else one found through each module target passes every name of on, in order, each once and each followed
+    through the package files that pass the name on by name; None when no file exports one under it."""
+    seen: set[tuple[tuple[str, ...], str]] = set()
+    waiting: list[tuple[tuple[str, ...], str | None]] = [(target, name)]
+    while waiting:
+        at, taken = waiting.pop(0)
+        if taken is None or (at, taken) in seen:
+            continue
+        seen.add((at, taken))
+        own = defined.exported.get(at, {}).get(taken)
+        if own is not None:
+            return own
+        waiting += [_passed_on(module, taken, known, defined, names_files) for module in defined.every.get(at, ())]
+    return None
 
 
 def _defined(i: Import, package: tuple[str, ...], known: frozenset[tuple[str, ...]], defined: Defined,
