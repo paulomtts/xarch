@@ -1,0 +1,141 @@
+"""Small TypeScript projects checked through the wired app: each rule fires on TypeScript as it does on Python (an
+import a part may not make, an outside package it does not list, a global it may never use, a test in no tier, a file
+of a part imported only as a package, a file in no part, an export only the tests name), a computed import is listed
+unresolved and breaks no libraries rule, a name imported from a file beside a folder of that name reads as that
+folder's file (spec B2, as the engine reads it today), as does a name imported from a folder's index file when the
+folder holds a file of that name, and `xarch where` answers for a .ts path."""
+from pathlib import Path
+
+from tests.bootstrap.project import app_check, write
+from xarch.bootstrap.wiring import build_controllers
+from xarch.modules.rules.contract import AppChecked, CoveringTest, InPart, Locate, Located
+
+PROFILE = """\
+name: t
+language: typescript
+testing: node-test
+parts:
+  core/:
+    role: the rules
+    imports: {may: [], libraries: []}
+    uses: {never: ambient}
+    tests: unit
+  vscode/:
+    role: the editor's side
+    imports: {may: [parts.core], libraries: [vscode]}
+    tests: unit
+  extension.ts:
+    role: the entry point
+    imports: {may: [parts.core, parts.vscode]}
+    untested: the editor runs it
+never:
+  ambient: ["globalThis#Date.now", "globalThis#process"]
+tiers:
+  unit:
+    proves: one file's rules
+guards:
+  closed-tree: {}
+"""
+
+FILES = {
+    "src/core/a.ts": "export function a(): number {\n  return 1;\n}\n",
+    "src/vscode/v.ts": 'import { a } from "../core/a.ts";\n\nexport const v = a();\n',
+    "src/extension.ts": 'import { v } from "./vscode/v.ts";\n\nexport function activate(): number {\n  return v;\n}\n',
+    "test/core/a.test.ts": ('import { test } from "node:test";\n\nimport { a } from "../../src/core/a.ts";\n\n'
+                            'test("a is one", () => {\n  a();\n});\n'),
+}
+"""A project that follows every rule of the profile: core, the editor's side importing it, the entry point and a test
+of core."""
+
+PACKAGE_ONLY = PROFILE.replace("    uses: {never: ambient}\n", "    uses: {never: ambient}\n    package_only: true\n")
+INNER = PROFILE.replace("    uses: {never: ambient}\n",
+                        "    uses: {never: ambient}\n    x/:\n      name: inner\n      role: the inner rules\n      tests: unit\n")
+DEAD_CODE = PROFILE + "  dead-code: {tests_only: true}\nfakes: {folder: fakes, for: [core]}\n"
+
+
+def checked(tmp_path: Path, files: dict[str, str], profile: str = PROFILE) -> AppChecked:
+    """What `xarch check` finds of the project, its files those of FILES with files written over them."""
+    write(tmp_path, {**FILES, **files, "t.yaml": profile})
+    return app_check(tmp_path / "src", str(tmp_path / "t.yaml"), tmp_path / "test")
+
+
+def found(result: AppChecked) -> list[tuple[str, int, str]]:
+    return [(v.file, v.line, v.rule) for v in result.violations]
+
+
+def test_the_project_as_written_follows_every_rule(tmp_path):
+    result = checked(tmp_path, {})
+    assert (found(result), result.enforcement.unresolved, result.enforcement.weak) == ([], (), ())
+
+
+def test_an_import_a_part_may_not_make_is_found(tmp_path):
+    core = 'import { v } from "../vscode/v.ts";\n\nexport function a(): number {\n  return v;\n}\n'
+    assert found(checked(tmp_path, {"src/core/a.ts": core})) == [("src/core/a.ts", 1, "may-import")]
+
+
+def test_an_outside_package_a_part_does_not_list_is_found(tmp_path):
+    core = 'import * as vscode from "vscode";\n\nexport function a(): number {\n  return vscode.x;\n}\n'
+    assert found(checked(tmp_path, {"src/core/a.ts": core})) == [("src/core/a.ts", 1, "libraries")]
+
+
+def test_a_global_a_part_may_never_use_is_found_and_a_local_one_is_not(tmp_path):
+    core = ('import { spawn } from "node:child_process";\n\nexport function a(): number {\n'
+            '  const process = spawn("ls");\n  process.kill();\n  return Date.now();\n}\n')
+    assert found(checked(tmp_path, {"src/core/a.ts": core})) == [("src/core/a.ts", 6, "never-use")]
+
+
+def test_a_test_in_no_tier_is_found(tmp_path):
+    stray = 'import { test } from "node:test";\n\ntest("x", () => {});\n'
+    assert found(checked(tmp_path, {"test/stray.test.ts": stray})) == [("test/stray.test.ts", 0, "tiers")]
+
+
+def test_a_part_imported_only_as_a_package_is_reached_through_its_index_file(tmp_path):
+    files = {"src/core/index.ts": 'export { a as one } from "./a.ts";\n',
+             "src/vscode/v.ts": 'import { a } from "../core/a.ts";\nimport { one } from "../core";\n\nexport const v = a() + one();\n',
+             "test/core/a.test.ts": ('import { test } from "node:test";\n\nimport { one } from "../../src/core";\n\n'
+                                     'test("one is one", () => {\n  one();\n});\n')}
+    assert found(checked(tmp_path, files, PACKAGE_ONLY)) == [("src/vscode/v.ts", 1, "package-only")]
+
+
+def test_a_file_in_no_part_is_found_when_the_tree_is_closed(tmp_path):
+    assert found(checked(tmp_path, {"src/stray.ts": "export const s = 1;\n"})) == [("src/stray.ts", 0, "closed-tree")]
+
+
+def test_an_export_no_other_file_names_is_weak_dead_code(tmp_path):
+    core = "export function a(): number {\n  return 1;\n}\n\nexport function unused(): number {\n  return 2;\n}\n"
+    result = checked(tmp_path, {"src/core/a.ts": core}, DEAD_CODE)
+    assert (found(result), [(w.file, w.line, w.rule) for w in result.enforcement.weak]) == (
+        [], [("src/core/a.ts", 5, "dead-code"), ("src/extension.ts", 3, "dead-code")])
+
+
+def test_a_computed_import_is_unresolved_and_no_libraries_finding(tmp_path):
+    core = ("export async function a(name: string): Promise<number> {\n  const m = await import(name);\n"
+            "  return m.n;\n}\n")
+    result = checked(tmp_path, {"src/core/a.ts": core})
+    assert (found(result), [(u.item.file, u.item.line) for u in result.enforcement.unresolved]) == (
+        [], [("src/core/a.ts", 2)])
+
+
+def test_a_name_imported_from_a_file_beside_a_folder_of_that_name_reads_as_that_folder_s_file(tmp_path):
+    files = {"src/core/x.ts": "export const y = 1;\n", "src/core/x/y.ts": "export const y = 2;\n",
+             "src/vscode/a.ts": 'import { y } from "../core/x.ts";\n\nexport const b = y;\n'}
+    assert found(checked(tmp_path, files, INNER)) == [("src/vscode/a.ts", 1, "may-import")]
+
+
+def test_a_name_imported_from_a_folder_reads_as_its_file_of_that_name_when_there_is_one(tmp_path):
+    files = {"src/core/index.ts": 'export { a } from "./a.ts";\n',
+             "src/vscode/v.ts": 'import { a } from "../core";\n\nexport const v = a();\n',
+             "test/core/a.test.ts": 'import { a } from "../../src/core/index.ts";\n'}
+    assert found(checked(tmp_path, files, PACKAGE_ONLY)) == [
+        ("src/vscode/v.ts", 1, "package-only"), ("test/core/a.test.ts", 1, "package-only")]
+
+
+def test_where_answers_for_a_typescript_path(tmp_path, monkeypatch):
+    write(tmp_path, {**FILES, "t.yaml": PROFILE})
+    monkeypatch.chdir(tmp_path)
+    located = build_controllers().rules.locate(Locate(Path("src/core/new.ts"), tmp_path, tmp_path / "src", "t.yaml",
+                                                      tmp_path / "test"))
+    assert isinstance(located, Located), located
+    assert isinstance(located.where, InPart) and isinstance(located.where.tested, CoveringTest), located.where
+    assert (located.where.part.name, located.where.tested.folder, located.where.tested.file) == (
+        "core", "test/core/", "new.test.ts")

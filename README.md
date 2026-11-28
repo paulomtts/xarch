@@ -327,7 +327,10 @@ cycle, a package that only its `exports` would find); and what is not read, `roo
 references, which change only a relative import that finds no file and is listed already. An outside package's own
 `exports` and `typesVersions` decide only which of its files an import reaches, and are not read. The `include`,
 `files` and `exclude` of a config are not read either: the nearest config governs every file below it. An edited
-settings file reads again, through the cache, every file it governs.
+settings file reads again, through the cache, every file it governs. A TypeScript import names a file, so
+`import { y } from './core/x.ts'` is read as the file `core/x/y.ts` when that file exists beside `core/x.ts`, as
+Python's `from core.x import y` is; so is `import { y } from './core'`, read as `core/y.ts` when the folder holds that
+file beside its `index.ts`.
 
 The data file also says what its reader supplies, under `supplies`: each fact of the source a check reads (`import`,
 `class.fields`, `callback`, ...; `xarch/profile_values/capabilities.py` lists them), graded
