@@ -1649,7 +1649,9 @@ keys:
       defines no such name, or whose name another file of the app names, or which the surface of what its file exports
       that another file names reaches (under a language whose types match by their shape), is itself listed as `weak`
       and fails `check --strict` only. A name is either only the tests' (`known`) or called from outside the app, never
-      both. Needs `tests_only: true`. `profile check` lists each entry the bundled profile does not as looser
+      both. An entry does not excuse a port from the ports check of guards.dead-code: it acts only on `tests_only` and,
+      under a language whose types match by their shape, on what the surface of the declaration it names reaches. Needs
+      `tests_only: true`. `profile check` lists each entry the bundled profile does not as looser
     example: |
       <<two>>
       <<fakes>>
