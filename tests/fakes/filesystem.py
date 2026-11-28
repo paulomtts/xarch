@@ -49,7 +49,7 @@ class FakeSourceTree:
     def read(self, root: Path, paths: list[tuple[str, ...]], tables: tuple[TableForm, ...] = (),
              immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = (), *,
              standard: frozenset[str], private: str, special: str, declared: tuple[TestForm, ...] = (),
-             globals: tuple[tuple[str, ...], ...] = (), language: str = "",
+             globals: tuple[tuple[str, ...], ...] = (), language: str,
              predefined: frozenset[str] = frozenset()) -> list[SourceFile]:
         self.languages.append(language)
         self.predefined.append(predefined)
@@ -76,7 +76,7 @@ class FakeSourceTree:
         return whole
 
     def parsed(self, text: str, standard: frozenset[str], *, private: str, special: str,
-               immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = (), language: str = "",
+               immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = (), language: str,
                predefined: frozenset[str] = frozenset()) -> SourceFile:
         self.languages.append(language)
         self.predefined.append(predefined)

@@ -59,7 +59,7 @@ def test_a_member_read_by_a_number_written_whole_is_no_computed_member(tmp_path,
     assert not [u for u in read_a(tmp_path, text).uses if u.name == ("globalThis", "Reflect", "get")]
 
 
-@pytest.mark.parametrize("index", ["0x1", "1.5", "1_0", "i + 1"])
+@pytest.mark.parametrize("index", ["0x1", "1.5", "1_0", "-1", "1e3", "i + 1"])
 def test_a_member_read_by_a_number_in_another_form_is_a_computed_member(tmp_path, index):
     text = f'import * as vscode from "vscode";\nvscode.workspace.folders[{index}];'
     assert Use(2, ("globalThis", "Reflect", "get"), 0, ("vscode", "workspace", "folders")) in read_a(tmp_path, text).uses

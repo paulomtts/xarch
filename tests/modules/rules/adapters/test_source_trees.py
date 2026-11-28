@@ -39,6 +39,13 @@ def test_a_language_with_no_reader_is_refused_naming_those_xarch_reads(tmp_path)
         trees().read(tmp_path, [], standard=frozenset(), private="", special="", language="cobol")
 
 
+def test_a_read_or_a_parse_that_names_no_language_fails_loudly(tmp_path):
+    with pytest.raises(TypeError, match="language"):
+        trees().read(tmp_path, [], standard=frozenset(), private="", special="")
+    with pytest.raises(TypeError, match="language"):
+        trees().parsed("", frozenset(), private="", special="")
+
+
 def test_the_files_below_a_root_are_listed_whatever_the_language(tmp_path):
     (tmp_path / "a.x").write_text("")
     assert (trees().paths(tmp_path, (".x",)), trees().absent([tmp_path, tmp_path / "no"])) == ([("a.x",)], [tmp_path / "no"])

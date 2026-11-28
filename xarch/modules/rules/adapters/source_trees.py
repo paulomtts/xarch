@@ -61,10 +61,10 @@ class SourceTrees:
     def resolved(self, folder: Path, path: Path) -> Path:
         return self._fs.real(folder / path)
 
-    def read(self, root: Path, paths: list[tuple[str, ...]], *args, language: str = "", **kwargs) -> list[SourceFile]:
+    def read(self, root: Path, paths: list[tuple[str, ...]], *args, language: str, **kwargs) -> list[SourceFile]:
         return self._reader(language).read(root, paths, *args, language=language, **kwargs)
 
-    def parsed(self, text: str, standard: frozenset[str], *, language: str = "", **kwargs) -> SourceFile:
+    def parsed(self, text: str, standard: frozenset[str], *, language: str, **kwargs) -> SourceFile:
         return self._reader(language).parsed(text, standard, language=language, **kwargs)
 
     def _reader(self, language: str) -> LanguageReader:
