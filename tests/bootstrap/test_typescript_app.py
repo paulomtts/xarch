@@ -199,6 +199,18 @@ def test_an_anonymous_default_is_used_only_by_an_import_of_it_not_by_one_of_anot
         [("src/core/h.ts", 1, "dead-code")], [("src/core/h.ts", 1), ("src/extension.ts", 4)])
 
 
+def test_a_name_a_barrel_passes_on_under_another_is_followed_to_the_declaration_it_names(tmp_path):
+    files = {"src/core/p5.ts": "export interface P5 { go(): number }\n\nexport const S5: P5 = { go: () => 1 };\n",
+             "src/core/m.ts": "export function make3(): number {\n  return 3;\n}\n",
+             "src/core/index.ts": 'export { S5 as DEFAULT5 } from "./p5.ts";\nimport { make3 as m3 } from "./m.ts";\n\n'
+                                  "export { m3 as build3 };\n",
+             "src/vscode/v.ts": 'import { DEFAULT5, build3 } from "../core/index.ts";\n\n'
+                                "export const v = DEFAULT5.go() + build3();\n"}
+    result = checked(tmp_path, files, DEAD_CODE)
+    assert (found(result), [(w.file, w.line) for w in result.enforcement.weak]) == (
+        [], [("src/core/a.ts", 1), ("src/extension.ts", 3)])
+
+
 def test_a_default_export_is_not_passed_on_by_a_barrel_of_every_name_as_tsc_does_not(tmp_path):
     files = {"src/core/a.ts": "export default function a(): number {\n  return 1;\n}\n",
              "src/core/index.ts": 'export * from "./a.ts";\n',

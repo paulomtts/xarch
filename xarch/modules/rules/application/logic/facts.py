@@ -362,10 +362,12 @@ def _exported(file: SourceFile, package: tuple[str, ...], known: frozenset[tuple
 
 def _exported_as(target: tuple[str, ...], name: str, known: frozenset[tuple[str, ...]], defined: Defined,
                  names_files: bool) -> str | None:
-    """The own name of the declaration a name taken from target is exported as, by the file that exports it: target's
-    own, else none when target declares one of that name itself (own), which shadows what it passes on, else one found
-    through the file target passes the name on from by name (relayed), then through each module target passes every
-    name of on but those it withholds (every), in order, each once, in turn; None when no file exports one under it."""
+    """The own name of the declaration a name taken from target is exported as, by the file that declares it: the
+    declaration the file at hand exports under that name (exported), one with no name of its own named so (see
+    _nameless), and one that stands for a name the file takes by an import followed on as that name; else the file's
+    own declaration of that name (own), which shadows what it passes on; else the name followed through the file it is
+    passed on from by name (relayed), then through each module the file passes every name of on but those it withholds
+    (every), in order, each once, in turn; None when no file declares one under it."""
     seen: set[tuple[tuple[str, ...], str]] = set()
     waiting: list[tuple[tuple[str, ...], str]] = [(target, name)]
     while waiting:
@@ -374,10 +376,14 @@ def _exported_as(target: tuple[str, ...], name: str, known: frozenset[tuple[str,
             continue
         seen.add((at, taken))
         own = defined.exported.get(at, {}).get(taken)
+        if own is not None and own == taken:
+            return _nameless(at, own)
+        if own is not None and own not in defined.relayed.get(at, {}):
+            return own
         if own is not None:
-            return _nameless(at, own) if own == taken else own
-        if taken in defined.own.get(at, ()):
-            return None
+            taken = own
+        elif taken in defined.own.get(at, ()):
+            return taken
         relayed = defined.relayed.get(at, {}).get(taken)
         if relayed is not None and not (names_files and relayed[0] + (relayed[1],) in known):
             waiting.append(relayed)

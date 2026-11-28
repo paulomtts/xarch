@@ -315,7 +315,7 @@ def relaying(path: str, *imports: Import) -> SourceFile:
     pytest.param(relaying("kernel/all.ts", star(1, "a", frozenset({"b"}))), "all.b", {"one"},
                  id="nor by a file that is no package file"),
     pytest.param(replace(relaying("kernel/all.ts", star(1, "a")), surface=(Surface("b", True, False),)), "all.b",
-                 {"one"}, id="a declaration of the file that passes every name on shadows the name it declares"),
+                 {"one", "b"}, id="a declaration of the file that passes every name on shadows the name it declares"),
     pytest.param(replace(relaying("kernel/all.ts", star(1, "a")), surface=(Surface("b", False, False),)), "all.b",
                  {"one", "make"}, id="one it does not export does not"),
     pytest.param(replace(relaying("kernel/all.ts", star(1, "a")), surface=(Surface("b", True, False),),
@@ -433,3 +433,27 @@ def test_a_declaration_with_no_name_of_its_own_is_named_only_by_an_import_that_r
                   named=frozenset({"one", "default"}), language=BRACE)
     files = facts_of([anon, other, user], [], replace(PROFILE, language=BRACE), "app").files
     assert files[-1].facts["names-mentioned"][0].names == frozenset({"one", "default", "kernel/anon:default"})
+
+
+@pytest.mark.parametrize("barrel, imported, mentioned", [
+    pytest.param(relaying("kernel/index.ts", Import(1, ("p5",), ("S5",), True, 0, written="./p5",
+                                                   aliases=(("S5", "DEFAULT5"),))),
+                 "DEFAULT5", {"one", "S5"}, id="a name passed on under another reaches the declaration of its file"),
+    pytest.param(replace(relaying("kernel/index.ts", Import(1, ("p5",), ("S5",), True, 0, written="./p5",
+                                                           aliases=(("S5", "m5"),))), exported=(("build5", "m5"),)),
+                 "build5", {"one", "S5"}, id="an imported name exported under another"),
+])
+def test_a_name_passed_on_under_another_is_followed_to_the_declaration_it_names(barrel, imported, mentioned):
+    p5 = source("kernel/p5.ts", exported=(("other", "x"),), surface=(Surface("S5", True, False),), language=BRACE)
+    user = source("modules/docs/domain/u.ts", imp(1, "app.kernel", imported, language=BRACE), named=frozenset({"one"}),
+                  language=BRACE)
+    files = facts_of([p5, barrel, user], [], replace(PROFILE, language=BRACE), "app").files
+    assert files[-1].facts["names-mentioned"][0].names == frozenset(mentioned)
+
+
+def test_a_declaration_its_file_exports_only_under_another_name_is_reached_by_that_name_through_a_barrel():
+    ids = source("kernel/a.ts", exported=(("b", "a"),), surface=(Surface("a", True, False),), language=BRACE)
+    barrel = relaying("kernel/index.ts", Import(1, ("a",), ("b",), True, 0, written="./a", aliases=(("b", "c"),)))
+    user = source("modules/docs/domain/u.ts", imp(1, "app.kernel", "c", language=BRACE), language=BRACE)
+    files = facts_of([ids, barrel, user], [], replace(PROFILE, language=BRACE), "app").files
+    assert files[-1].facts["names-mentioned"][0].names == frozenset({"a"})
