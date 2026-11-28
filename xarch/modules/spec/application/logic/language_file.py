@@ -56,8 +56,9 @@ and, all optional, the tokens of its code the checks and the docs need (empty: t
     names_files    whether a name an import takes from a module names the file of that name below the module's
                    folder when there is one: true or false; optional, true when left out
     structural     whether its types match by their shape and another file names a declaration only when its own
-                   file exports it: a port is then one its file makes public, and one the public surface of its own
-                   file refers to (the reader marks it surfaced) is used; true or false; optional, false when left out
+                   file exports it: a port is then one its file makes public, and one the surface of a public
+                   declaration of its own file reaches is used when that declaration is; true or false; optional,
+                   false when left out
     importing      how a file imports a name from another file of the app: {dotted} stands for that file's dotted
                    path, or {path} for its path from the importing file, {name} for the name
     writing        how a row of a table of cases is written, a map of one-line templates, each optional: call, a

@@ -394,8 +394,9 @@ def _must_import_tiers(profile: Profile) -> tuple[Rule, ...]:
 def _dead_code(profile: Profile) -> tuple[Rule, ...]:
     """A port that no other file of the app names, by any name it reads, but a package file and a part that may
     import everything; and a fake that no test outside the fakes' folder names, nor a fake named so, however far.
-    Under a language whose types match by their shape (structural), a port is one its file makes public, and one the
-    public surface of its own file refers to (surfaced) is used."""
+    Under a language whose types match by their shape (structural), a port is one its file makes public, and it is
+    used too when the surface of its own file reaches it from a public declaration of that file that another file
+    names so, or that guards.dead-code.entry_points lists."""
     if not profile.dead_code or profile.fakes is None:
         return ()
     folder, prefix = "/".join(profile.fakes.folder), profile.fakes.prefix
@@ -403,8 +404,8 @@ def _dead_code(profile: Profile) -> tuple[Rule, ...]:
     ports = [Rule("dead-code", Scope(APP, part), ("class",), MUST_BE_REACHED, EXISTING,
                   (Saying("{name} is a port that nothing else in the app names (dead-code)",
                           "delete {name} and its fake, or add the code that uses it"),),
-                  keep=_all("interface", *(("public",) if structural else ())),
-                  exempt=_all("surfaced") if structural else (), links=("names-mentioned",),
+                  keep=_all("interface", *(("public",) if structural else ())), links=("names-mentioned",),
+                  surfaces=structural, entries=profile.tests_only_entry_points if structural else (),
                   roots=Scope(APP, where=_all("not package-file", "not may-import-everything")), elsewhere=True,
                   key="guards.dead-code")
              for part in profile.fakes.stand_in_for]
@@ -435,17 +436,19 @@ def _untested(profile: Profile) -> tuple[Rule, ...]:
 def _tests_only(profile: Profile) -> tuple[Rule, ...]:
     """A public class or top-level function a file of the app defines that no other file of the app names, by its last
     step, a package file aside, which only gathers what its package holds: only the tests, or nothing, use it;
-    listed. Under a language whose types match by their shape (structural), a class the public surface of its own file
-    refers to (surfaced) is used."""
+    listed. Under a language whose types match by their shape (structural), an interface or object type is used too
+    when the surface of its own file reaches it from a public declaration of that file that another file names so, or
+    that guards.dead-code.entry_points lists."""
     if not profile.dead_code or not profile.tests_only:
         return ()
     said = (Saying("{name} is public, but no other file of the app names it: only the tests, or nothing, use it "
                    "(guards.dead-code.tests_only)",
                    "delete {name} and what tests it alone, or make it private when its own file uses it, or use it "
                    "where the app needs it"),)
-    surfaced = _all("surfaced") if profile.language.structural else ()
+    structural = profile.language.structural
     return tuple(Rule("dead-code", Scope(APP), (kind,), MUST_BE_REACHED, EXISTING, said, keep=_all("public", *kept),
-                      exempt=surfaced if kind == "class" else (), mode=LIST, links=("names-mentioned",),
+                      mode=LIST, links=("names-mentioned",), surfaces=structural,
+                      entries=profile.tests_only_entry_points if structural else (),
                       roots=Scope(APP, where=_all("not package-file")), elsewhere=True, key="guards.dead-code.tests_only")
                  for kind, kept in (("class", ("not exception",)), ("function", ("top-level",))))
 

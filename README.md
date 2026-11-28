@@ -276,11 +276,12 @@ true of a language as a whole lives in a data file shipped beside the profiles, 
 optional for a language where no file does), whether a name an import takes may name a file (`names_files`, true when
 left out: Python's `from m import n` imports `m/n.py` when it exists; false for TypeScript), whether its types match by
 their shape and another file names a declaration only when its own file exports it (`structural`, false when left out,
-true for TypeScript: an interface its file does not export is then no port, and one that what its own file makes public
-refers to, a parameter, a return type or a property of an exported type, which the reader marks `surfaced`, is used, for
-`dead-code`'s ports and for `tests_only`, so that another file that passes an object literal where the interface is
-asked for uses it without naming it; a reference from the interface itself, or from a ring of interfaces and object
-types that refer only to each other, does not count), what marks an interface (`interface`, a list of marks, each a
+true for TypeScript: an interface its file does not export is then no port, and one the surface of a public
+declaration of its own file reaches, a parameter, a return type or a property of an exported type, is used when that
+declaration is, when another file of the app names it or `guards.dead-code.entry_points` lists it, for `dead-code`'s
+ports and for `tests_only`, so that another file that passes an object literal where the interface is asked for uses it
+without naming it; the reader says what each declaration's surface refers to, and a chain of interfaces and object types
+that nothing uses is reported whole), what marks an interface (`interface`, a list of marks, each a
 base, `{base: typing.Protocol}`, or a keyword a declaration carries, `{keyword: interface}`), the namespace of the
 builtins, the callables that import by a computed name (`dynamic`), those that read a member of an object by one
 (`dynamic_attributes`, Python's `getattr`), the folder of compiled files, and where the standard library's top-level

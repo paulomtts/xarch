@@ -1470,13 +1470,15 @@ keys:
       annotation, and every fake (a top-level class of the fakes folder whose name starts with `prefix`) is named by a
       test outside that folder or by a fake that is itself used. The port's own file, package files and the wiring (a
       part that may import `everything`) do not count; names are compared by their last step. Under a language whose
-      types match by their shape (its data file's `structural`), a port is one its file makes public, and one that what
-      its own file makes public refers to (a parameter, a return type, a property of a public type) is used. With
-      `untested: true`, every file of a part whose `tests` names a tier that no test of that tier reaches is also listed
-      as `weak`, failing `check --strict` only (see guards.dead-code.untested); with `tests_only: true`, every public
-      name only the tests use, but those `known` accepts and those `entry_points` says something outside the app calls,
-      which the enforcement section names instead (see guards.dead-code.tests_only, guards.dead-code.known and
-      guards.dead-code.entry_points)
+      types match by their shape (its data file's `structural`), a port is one its file makes public, and one the
+      surface of a public declaration of its own file reaches (a parameter, a return type, a property of a public type)
+      is used when that declaration is: when another file of the app names it, the wiring and package files aside, or
+      `entry_points` lists it; a test naming it does not count, and a chain of such types that nothing uses is reported
+      whole. With `untested: true`, every file of a part whose `tests` names a tier that no test of that tier reaches is
+      also listed as `weak`, failing `check --strict` only (see guards.dead-code.untested); with `tests_only: true`,
+      every public name only the tests use, but those `known` accepts and those `entry_points` says something outside
+      the app calls, which the enforcement section names instead (see guards.dead-code.tests_only,
+      guards.dead-code.known and guards.dead-code.entry_points)
     example: |
       <<two>>
       <<fakes>>
@@ -1615,8 +1617,10 @@ keys:
       true or false: every public class and top-level function a file of the app defines (a package file aside) that no
       other file of the app names, in code or an annotation, by its last step, is listed as `weak` in the enforcement
       section and fails `check --strict` only: only the tests use it, or nothing does. A name its own file alone uses is
-      listed too: make it private. Under a language whose types match by their shape (its data file's `structural`), a
-      class that what its own file makes public refers to, as the language's reader marks it, is used
+      listed too: make it private. Under a language whose types match by their shape (its data file's `structural`), an
+      interface or object type the surface of a public declaration of its own file reaches is used when that declaration
+      is: when another file of the app names it, or `entry_points` lists it (an entry of `known` does not count: list
+      the type there too when a test names it)
     example: |
       <<two>>
       <<fakes>>

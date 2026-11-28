@@ -136,6 +136,18 @@ def test_a_declaration_another_file_imports_by_the_name_it_is_exported_under_is_
     pytest.param("export interface Lookups { exists(p: string): boolean }\n\nexport function a(): number {\n"
                  "  return 1;\n}\n", [("src/core/a.ts", 1, "dead-code")], [("src/core/a.ts", 1, "dead-code")],
                  id="an exported port nothing refers to is still a port nothing names, and only the tests'"),
+    pytest.param("export interface Clock { now(): number }\n\nexport const SYSTEM: Clock = { now: () => 0 };\n\n"
+                 "export function a(): number {\n  return 1;\n}\n", [("src/core/a.ts", 1, "dead-code")],
+                 [("src/core/a.ts", 1, "dead-code")],
+                 id="a port only an exported const nothing uses refers to is a port nothing names"),
+    pytest.param("export interface Inner { m(): number }\nexport interface Outer { n(): number; i: Inner }\n\n"
+                 "export function a(): number {\n  return 1;\n}\n",
+                 [("src/core/a.ts", 1, "dead-code"), ("src/core/a.ts", 2, "dead-code")],
+                 [("src/core/a.ts", 1, "dead-code"), ("src/core/a.ts", 2, "dead-code")],
+                 id="a chain of ports nothing uses is reported whole"),
+    pytest.param("export interface Lookups { exists(p: string): boolean }\n\n"
+                 "export function a<T extends Lookups>(l?: T): number {\n  return 1;\n}\n", [], [],
+                 id="an exported port a used function's type parameter is constrained by"),
 ])
 def test_a_typescript_type_used_by_its_shape_is_no_dead_code(tmp_path, core, dead, weak):
     result = checked(tmp_path, {"src/core/a.ts": core}, DEAD_CODE)

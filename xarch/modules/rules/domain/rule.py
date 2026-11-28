@@ -116,11 +116,14 @@ class Rule:
 
     A rule of reach also says how it reaches: the kinds of fact that link a file to what it reaches (links) and the
     conditions a link passes (via); for MUST_BE_REACHED, the files the reach starts from (roots), the kinds of fact
-    through which a declaration reached already reaches further (spread), and whether a declaration is reached only
-    from a root other than its own file (elsewhere). A link reaches the declarations it names (the names it mentions,
-    for a fact that has them) or the file it leads to (what it reaches). A rule that counts (AT_MOST, AT_LEAST) says how
-    many facts a file keeps at most or at least (count), and which files it counts together (per, one of PER); a rule
-    under UNIQUE says the field it compares (field) and which files it compares together (per).
+    through which a declaration reached already reaches further (spread), and whether a declaration is reached only from
+    a root other than its own file (elsewhere), and whether a declaration is also reached through the surface of its own
+    file (surfaces; see SourceFile.surface): when the surface of a public declaration of its file that is reached so, or
+    that one of entries (`<file below the root>:<name>`) names, reaches it, however far. A link reaches the declarations
+    it names (the names it mentions, for a fact that has them) or the file it leads to (what it reaches). A rule that
+    counts (AT_MOST, AT_LEAST) says how many facts a file keeps at most or at least (count), and which files it counts
+    together (per, one of PER); a rule under UNIQUE says the field it compares (field) and which files it compares
+    together (per).
 
     A rule that names a word of no slot, or one that does not apply to what the slot reads, is refused (RuleRefused),
     with every problem at once."""
@@ -139,6 +142,8 @@ class Rule:
     roots: Scope | None = None
     spread: tuple[str, ...] = ()
     elsewhere: bool = False
+    surfaces: bool = False
+    entries: tuple[str, ...] = ()
     count: int = 0
     per: str = PER_FILE
     field: str = ""

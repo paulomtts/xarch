@@ -157,9 +157,9 @@ class CheckedLanguage:
     without an import, which the reader is handed (spec fills both); names_files, whether a name an import takes from
     a module names the file of that name below the module's folder when there is one (false: an imported name is
     always a name the module binds); structural, whether its types match by their shape and another file names a
-    declaration only when its own file exports it, so that a port is one its file makes public, and one what the
-    public surface of its own file reaches refers to (the reader marks it surfaced) is used by those who use that
-    surface without naming it (false: a type is used where it is named)."""
+    declaration only when its own file exports it, so that a port is one its file makes public, and one the
+    surface of a public declaration of its own file reaches is used by those who use that declaration without naming
+    it (false: a type is used where it is named)."""
     title: str = ""
     extensions: tuple[str, ...] = ()
     package_files: tuple[str, ...] = ()

@@ -17,7 +17,10 @@ to a file that reaches, however far; each file of the scope that does not reach 
 said. Under MUST_BE_REACHED, the links of the roots that pass via reach the declarations they name or the files they
 lead to; a declaration or file reached already reaches further through its facts of the spread kinds, however far;
 each kept fact of the scope that nothing reached is a finding: by its name, a declaration (and, for a rule that is
-reached only from elsewhere, by a root other than its own file), and by its steps, a file.
+reached only from elsewhere, by a root other than its own file), and by its steps, a file. For a rule that reaches
+through surfaces, a declaration is reached too when the surface of its own file reaches it from a public declaration
+of that file that is reached so, or that one of the rule's entries names (see surfaces.reached), worked out once per
+file.
 
 Under MUST_NOT_REACH, a file reaches as under MUST_REACH, and each file of the scope that reaches is a finding: its file
 fact said at the line of its first step (the kept fact of its own that matched, else the link that leads on), with the
@@ -48,6 +51,7 @@ from xarch.modules.rules.application.logic.facts import reach_scopes
 from xarch.modules.rules.application.logic.filters import Question, in_scope, question
 from xarch.modules.rules.application.logic.groups import group
 from xarch.modules.rules.application.logic.sentences import said, value
+from xarch.modules.rules.application.logic.surfaces import reached as surface_reached
 from xarch.modules.rules.application.logic.targets import finding, matched
 from xarch.modules.rules.domain.profile import Profile
 from xarch.modules.rules.domain.published import Weak
@@ -97,6 +101,8 @@ def standing(rules: Iterable[Rule], facts: Facts, profile: Profile) -> list[Stan
     rules = tuple(rules)
     reached = {index: _reach(rule, facts, profile) for index, rule in enumerate(rules)
                if rule.quantifier in (MUST_REACH, MUST_BE_REACHED)}
+    surfaced = {index: _surfaced(rule, facts, profile, reached[index]) for index, rule in enumerate(rules)
+                if rule.quantifier == MUST_BE_REACHED and rule.surfaces}
     ways = {index: _ways(rule, facts, profile) for index, rule in enumerate(rules) if rule.quantifier == MUST_NOT_REACH}
     grouped = {index: _grouped(rule, facts, profile) for index, rule in enumerate(rules)
                if rule.quantifier in COUNTS and rule.per != PER_FILE}
@@ -113,7 +119,8 @@ def standing(rules: Iterable[Rule], facts: Facts, profile: Profile) -> list[Stan
                     continue
                 found += [(item, (of,)) for item, of in (
                     _reaching(rule, read, ways[index], facts, profile) if index in ways
-                    else _unreached(rule, read, position, reached[index], facts, profile) if index in reached
+                    else _unreached(rule, read, position, reached[index], facts, profile,
+                                    surfaced.get(index, {}).get(position, set())) if index in reached
                     else _counted(rule, read, facts, profile))]
     return found
 
@@ -273,8 +280,30 @@ def _key(read: Read, fact: Fact) -> tuple[str, ...] | str:
     return read.steps if fact.kind == "file" else (fact.name or "")
 
 
+def _surfaced(rule: Rule, facts: Facts, profile: Profile, reached: Reached) -> dict[int, set[str]]:
+    """The names each file of the rule's scope that has a surface reaches through it, by its place in the run: from
+    each public declaration of it that is reached (from another file, for a rule reached only from elsewhere), or that
+    one of the rule's entries names."""
+    found: dict[int, set[str]] = {}
+    for position, read in enumerate(facts.files):
+        if not read.file.surface or not in_scope(rule.scope, read, facts, profile):
+            continue
+        path = "/".join(read.file.path)
+        used = {declaration.name for declaration in read.file.surface
+                if _by(reached.get(declaration.name), position, rule.elsewhere)
+                or f"{path}:{declaration.name}" in rule.entries}
+        found[position] = surface_reached(read.file.surface, used)
+    return found
+
+
+def _by(by: set[int] | None, position: int, elsewhere: bool) -> bool:
+    """Whether what reached a declaration counts: anything, or for a rule reached only from elsewhere, a root other than
+    its own file."""
+    return by is not None and (not elsewhere or bool(by - {position}))
+
+
 def _unreached(rule: Rule, read: Read, position: int, reached: Reached, facts: Facts,
-               profile: Profile) -> list[Said]:
+               profile: Profile, surfaced: set[str] = frozenset()) -> list[Said]:
     keep = _questions(rule.keep) if rule.quantifier == MUST_BE_REACHED else ()
     exempt = _questions(rule.exempt)
     subjects = read.facts.get("file", ()) if rule.quantifier == MUST_REACH else [
@@ -283,7 +312,7 @@ def _unreached(rule: Rule, read: Read, position: int, reached: Reached, facts: F
     for fact in subjects:
         candidate = Found(rule, read, fact)
         by = reached.get(_key(read, fact))
-        if not _all(keep, candidate, facts, profile) or (by is not None and (not rule.elsewhere or by - {position})):
+        if not _all(keep, candidate, facts, profile) or _by(by, position, rule.elsewhere) or fact.name in surfaced:
             continue
         if exempt and _any(exempt, candidate, facts, profile):
             continue

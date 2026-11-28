@@ -451,6 +451,24 @@ augmentations (`declare global`, `declare module "m"`), each public and binding 
 so a type tsc infers from one is not followed, nor is a decorator; an enum shows no type; `import("m").T` names
 another file. The reader's docstring lists each position, and a reader row pins each.
 
+**Corrected during implementation: a shape is used only through a declaration that is used.** The surface first made
+a shape used whenever an exported declaration of its file reached it, used or not, and a ring of shapes alone did not
+count: so `export interface Clock { now(): number }` beside `export const SYSTEM: Clock = {...}` that nothing uses was
+never reported, and of two unused exported shapes, one referring to the other, only the outer one was. The user's
+ruling: a shape counts as used by the surface only when an exported declaration whose surface reaches it is itself
+used, named by another file of the app (by any name it is exported under, through barrels, the default included, as
+`names-mentioned` already says), or listed in `guards.dead-code.entry_points`. The engine, with no word of TypeScript,
+reads a rule's `surfaces` and `entries`: after the reach of its roots, for each file with a surface, the public
+declarations the roots reached (from another file, for a rule reached only from elsewhere) or an entry names are the
+starts, and every declaration of the file the surface leads to from them, however far, through any declaration of the
+file, is reached too; each declaration's references read once (`surfaces.reached`). The reach across files is what
+the mention data supports: a shape another file names (because that file's own signature writes it) leads on to the
+shapes of its own file it refers to, so those are not reported, while a declaration only a test names, or one only
+its own file, a package file or the wiring names, makes nothing used, as it makes no port used. An entry of `known` is
+no start: `known` accepts a name a test names, and a shape only such a name's surface reaches is listed by
+`tests_only` like any other a test alone uses, which a test that names it lets `known` accept. Ports and `tests_only`
+read the same starts; the trait and filter `surfaced` keep their meaning, and no check reads them.
+
 ## 5. Data files
 
 ### 5.1 `xarch/architectures/presets/language/typescript.yaml`

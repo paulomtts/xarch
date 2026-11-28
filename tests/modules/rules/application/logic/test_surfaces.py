@@ -1,9 +1,9 @@
 """Which shapes the surface of a file reaches, on hand-made surfaces: a shape is surfaced when a public declaration
-that is no shape reaches it, or a public shape it does not reach back; worked out once over the file, each
-declaration's references read once."""
+that is no shape reaches it, or a public shape it does not reach back, and reached from the public declarations that
+are used; each worked out once over the file, each declaration's references read once."""
 import pytest
 
-from xarch.modules.rules.application.logic.surfaces import surfaced
+from xarch.modules.rules.application.logic.surfaces import reached, surfaced
 from xarch.modules.rules.domain.parsed import Surface
 
 
@@ -57,3 +57,24 @@ def test_the_references_of_each_declaration_are_read_once_however_the_shapes_ref
                for i in range(size)]
     assert surfaced(surface) == set()
     assert reads[0] == size
+
+
+@pytest.mark.parametrize("surface, used, expected", [
+    pytest.param((shape("P"), plain("f", "P")), {"f"}, {"P"}, id="what a used declaration refers to"),
+    pytest.param((shape("P"), plain("f", "P")), set(), set(), id="nothing, when none is used"),
+    pytest.param((shape("P"), plain("f", "P", public=False)), {"f"}, set(), id="a declaration not public is no root"),
+    pytest.param((shape("P", "Q"), shape("Q"), plain("T", "P", public=False), plain("f", "T")), {"f"}, {"P", "Q"},
+                 id="through any declaration of the file, however far"),
+    pytest.param((shape("A", "B"), shape("B", "A")), {"A"}, {"A", "B"}, id="a ring, from a shape of it that is used"),
+    pytest.param((shape("P"), shape("Q"), plain("f", "P")), {"f", "g"}, {"P"}, id="only what is reached"),
+])
+def test_the_shapes_reached_from_the_public_declarations_that_are_used(surface, used, expected):
+    assert reached(surface, used) == expected
+
+
+def test_the_references_of_each_declaration_are_read_once_from_the_declarations_used():
+    size, reads = 3000, [0]
+    surface = [_Counted(f"T{i}", frozenset({f"T{(i + 1) % size}", f"T{(i * 7 + 3) % size}"}), True, reads)
+               for i in range(size)]
+    assert len(reached(surface, {f"T{i}" for i in range(size)})) == size
+    assert reads[0] <= size
