@@ -16,6 +16,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from xarch.kernel.violations import Violation
+from xarch.modules.rules.application.logic.facts import reach_name
+from xarch.modules.rules.application.logic.surfaces import reached
 from xarch.modules.rules.domain.outcomes import Accepting
 from xarch.modules.rules.domain.parsed import SourceFile
 from xarch.modules.rules.domain.profile import Profile
@@ -36,17 +38,19 @@ def accepting(listed: Iterable[Violation | Weak], facts: Facts, profile: Profile
         return Accepting(listed, ())
     places = {(item.file, item.line) for item in listed if isinstance(item, Weak)}
     tested = frozenset(name for read in facts.files if read.in_tests for name in _named(read.file))
-    known, stale = _held(profile.tests_only_known, KEY, places, facts, tested)
-    entry_points, called = _held(profile.tests_only_entry_points, ENTRY_POINTS, places, facts, None)
+    starts = frozenset(profile.tests_only_entry_points)
+    known, stale = _held(profile.tests_only_known, KEY, places, facts, tested, starts)
+    entry_points, called = _held(profile.tests_only_entry_points, ENTRY_POINTS, places, facts, None, starts)
     accepted = {(item.file, item.line) for item in (*known, *stale, *entry_points, *called)}
     return Accepting((*(item for item in listed if not (isinstance(item, Weak) and (item.file, item.line) in accepted)),
                       *stale, *called), tuple(known), tuple(entry_points))
 
 
 def _held(entries: Iterable[str], key: str, places: set[tuple[str, int]], facts: Facts,
-          tested: frozenset[str] | None) -> tuple[list[KnownName], list[Weak]]:
+          tested: frozenset[str] | None, starts: frozenset[str]) -> tuple[list[KnownName], list[Weak]]:
     """The names the entries of a key accept, among those the check listed (places), and the entries that no longer
-    hold; tested, the names the tests name, which an entry's name must be among (None: no test is needed)."""
+    hold; tested, the names the tests name, which an entry's name must be among (None: no test is needed); starts, the
+    entries of entry_points, from which the surface of their files leads on (see _by_shape)."""
     accepted: list[KnownName] = []
     stale: list[Weak] = []
     for entry in entries:
@@ -63,7 +67,7 @@ def _held(entries: Iterable[str], key: str, places: set[tuple[str, int]], facts:
             stale.append(Weak(RULE, read.file.name, line, f"{name} is listed by {key} as only the tests', but no test "
                                                           f"names it either ({key})",
                               f"make it private when its own file uses it, or delete it, and drop {entry} from {key}"))
-        elif not _named_elsewhere(read, name, facts):
+        elif _by_shape(read, name, facts, starts):
             listed = "called from outside the app" if tested is None else "only the tests'"
             stale.append(Weak(RULE, read.file.name, line, f"{name} is listed by {key} as {listed}, but what its file "
                                                           f"exports that another file of the app names reaches it by its "
@@ -81,10 +85,23 @@ def _held(entries: Iterable[str], key: str, places: set[tuple[str, int]], facts:
 
 
 def _named_elsewhere(read: Read, name: str, facts: Facts) -> bool:
-    """Whether another file of the app, a package file aside, names the name, as the check reads what a file names;
-    when none does, the check did not list it because the surface of what its file exports reaches it."""
-    return any(name in fact.names for other in facts.files if not other.in_tests and not other.package
+    """Whether another file of the app, a package file aside, names a declaration of the file's, by the name the check
+    reaches it by (see facts.reach_name)."""
+    key = reach_name(read.steps, name, read.file)
+    return any(key in fact.names for other in facts.files if not other.in_tests and not other.package
                and other is not read for fact in other.facts.get("names-mentioned", ()))
+
+
+def _by_shape(read: Read, name: str, facts: Facts, starts: frozenset[str]) -> bool:
+    """Whether the check did not list the name only because the surface of its file reaches it, as the check works
+    it out: no other file names it, and the surface leads to it from a public declaration another file names, or from
+    one an entry of starts names; never for a file with no surface."""
+    if not read.file.surface or _named_elsewhere(read, name, facts):
+        return False
+    path = "/".join(read.file.path)
+    used = {s.name for s in read.file.surface if _named_elsewhere(read, s.name, facts)}
+    begun = {s.name for s in read.file.surface if f"{path}:{s.name}" in starts}
+    return name in reached(read.file.surface, used, begun)
 
 
 def _declared(read: Read, name: str) -> int | None:

@@ -6,7 +6,7 @@ from dataclasses import replace
 import pytest
 
 from tests.modules.rules.application.logic.checks import accepting
-from tests.modules.rules.builders import BRACE, in_tests, profile, source
+from tests.modules.rules.builders import BRACE, imp, in_tests, profile, source
 from xarch.kernel.source import Import
 from xarch.modules.rules.domain.outcomes import Accepting
 from xarch.modules.rules.domain.parsed import Class, Constant, Function, Surface
@@ -204,3 +204,25 @@ def test_an_entry_point_can_accept_a_shape_itself():
     checked = profile(dead_code=True, tests_only=True, language=STRUCTURAL,
                       tests_only_entry_points=(f"{SHAPES}:Shape",))
     assert accepting([shapes], checked, "app", []) == Accepting((), (), (KnownName(f"app/{SHAPES}", 3, "Shape"),))
+
+
+def test_an_entry_another_file_reaches_by_an_import_is_said_to_be_named_by_it_not_reached_by_its_type():
+    anonymous = source(SHAPES, classes=(Class(3, "default"),), exported=(("default", "default"),), language=STRUCTURAL)
+    user = source("modules/docs/application/services/doc.ts",
+                  imp(1, "app.modules.docs.application.logic.shapes", "default", language=STRUCTURAL),
+                  language=STRUCTURAL)
+    tested = in_tests("modules/docs/application/logic/test_shapes.ts",
+                      functions=(Function(3, "test_shape", named=frozenset({"default"})),))
+    checked = profile(dead_code=True, tests_only=True, language=STRUCTURAL, tests_only_known=(f"{SHAPES}:default",))
+    assert accepting([anonymous, user], checked, "app", [tested]) == Accepting((
+        Weak("dead-code", f"app/{SHAPES}", 3, f"default is listed by {KEY} as only the tests', but another file of the "
+                                              f"app names it ({KEY})", f"drop {SHAPES}:default from {KEY}: the app uses it"),
+    ), ())
+
+
+def test_an_entry_of_a_file_with_no_surface_is_never_said_to_be_reached_by_its_type():
+    rule = source(LOGIC, classes=(Class(3, "Rule"),), functions=(Function(5, "Rule"),))
+    package = source("modules/docs/application/logic/__init__.py", named=frozenset({"Rule"}))
+    found = accepting([rule, package], profile(dead_code=True, tests_only=True, tests_only_known=(f"{LOGIC}:Rule",)),
+                      "app", [TESTED])
+    assert all("by its type" not in item.message for item in found.listed)
