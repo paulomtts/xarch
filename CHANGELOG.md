@@ -78,7 +78,8 @@ All notable changes to this project are written here. The format follows
 - A TypeScript relative import that finds no file is named by what it writes: its `..` steps are taken where they are
   written (`./a/../b` is `b`, and `../x/../../b` climbs two folders to `b`, where both read as `a.b` and `x.b`), and a
   compiled ending is read as the file it stands for (`./gone.js` is `gone`, as a `./config.js` found is `config`),
-  any other ending kept.
+  a declaration file's as the module it declares (`./gone.d.ts` is `gone`, where it read as `gone.d`), any other
+  ending kept.
 - `shared` no longer stops with an error on a relative import (`from ..kernel.ids import make`, or TypeScript's
   `import { a } from "../core/a.ts"`): it reads the import from the importing file's folder, as the other checks do.
 

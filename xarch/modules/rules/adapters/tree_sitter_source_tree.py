@@ -51,9 +51,10 @@ test's `../../src/core/x.ts` is `src.core.x`, as a Python test names it). One th
 finds no file, or is in a text read with no file is unresolved and relative, up how many folders it climbs and its
 module the steps it then writes below the folder it climbs to, each `..` taken as written (`./a/../b` is b, and
 `../x/../../b` climbs 2 to b), named as the language names a file: a compiled file's ending (.js, .jsx, .mjs, .cjs)
-read as the ending of the file it stands for, so that `./gone.js` is gone as `./config.js` is config, no ending of the
-language, an index file standing for its folder, any other ending kept (`./styles.css` is styles.css), and a path
-naming a folder kept as written.
+read as the ending of the file it stands for, so that `./gone.js` is gone as `./config.js` is config, a declaration
+file's (.d.ts, .d.mts, .d.cts) as the ending of the module it declares (`./gone.d.ts` is gone, not gone.d), no ending
+of the language, an index file standing for its folder, any other ending kept (`./styles.css` is styles.css), and a
+path naming a folder kept as written.
 
 Any other specifier is bare, and is followed through the project's settings (below), else is an outside package, its
 first step the package (a scope and a name joined, `@scope/pkg`) and then each segment after a `/`; a builtin written
@@ -357,6 +358,8 @@ _COMPILED = {".js": (".ts", ".tsx", ".d.ts"), ".jsx": (".tsx",), ".mjs": (".mts"
              ".cjs": (".cts", ".d.cts")}
 """The ending a compiled file carries, which NodeNext writes in an import, with the endings of the files it may be
 compiled from or declared by, in the order tsc looks for them."""
+_DECLARATIONS = {".d.ts": ".ts", ".d.mts": ".mts", ".d.cts": ".cts"}
+"""The ending a declaration file carries, with the ending of the source file it declares."""
 _PREFIXED = frozenset({"node:sea", "node:sqlite", "node:test"})
 """The builtins Node has only by their node: name: written without it, each is a package of the registry."""
 _ADDED = (".ts", ".tsx", ".d.ts")
@@ -1114,14 +1117,18 @@ def _followed(written: str, places: _Places | None) -> _Target:
 def _as_named(steps: tuple[str, ...], folder: bool) -> tuple[str, ...]:
     """The steps a relative specifier that finds no file writes below the folder it climbs to, named as the language
     names a file: a compiled file's ending (`.js`, `.jsx`, `.mjs`, `.cjs`) read as the ending of the file it stands
-    for, then no ending of the language, and an index file standing for its folder; any other ending kept, and a
-    folder (written ending in `/`, `.` or `..`) kept as written."""
+    for, and a declaration file's (`.d.ts`, `.d.mts`, `.d.cts`) as the ending of the module it declares, then no ending
+    of the language, and an index file standing for its folder; any other ending kept, and a folder (written ending in
+    `/`, `.` or `..`) kept as written."""
     if folder or not steps:
         return steps
-    compiled = next((ending for ending in _COMPILED if steps[-1].endswith(ending)), None)
+    last = steps[-1]
+    compiled = next((ending for ending in _COMPILED if last.endswith(ending)), None)
+    declared = next((ending for ending in _DECLARATIONS if last.endswith(ending)), None)
     if compiled is not None:
-        last = steps[-1]
         steps = (*steps[:-1], last.removesuffix(compiled) + _COMPILED[compiled][0])
+    elif declared is not None:
+        steps = (*steps[:-1], last.removesuffix(declared) + _DECLARATIONS[declared])
     return module_steps(steps, _MARKS)
 
 

@@ -198,7 +198,9 @@ These can all stay as they are:
     Python's rule. *Corrected during implementation: "as written" is the steps below the folder the specifier climbs
     to, each `..` taken where it is written (`./a/../b` is `b`, `../x/../../b` climbs 2 to `b`), and a compiled
     ending read as the file it stands for (`./gone.js` is `gone`, as a `./config.js` found is `config`); it first
-    dropped every `..` after the first step and kept `.js`, so the module misstated what was written.*
+    dropped every `..` after the first step and kept `.js`, so the module misstated what was written. A declaration
+    file's ending is read as the module it declares (`./gone.d.ts` is `gone`, `./gone/index.d.ts` its folder), where
+    it first read as `gone.d`, a step with a dot in it.*
 - **Bare specifiers** are tried against the project's settings first (section 4.4), in tsc's order:
   1. `paths`.
   2. `baseUrl`.
