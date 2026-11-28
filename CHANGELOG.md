@@ -34,11 +34,13 @@ All notable changes to this project are written here. The format follows
 - A language's data file may say `structural: true`, that its types match by their shape and another file names a
   declaration only when its own file exports it, as TypeScript's does. `dead-code` then takes as a port only an
   interface its file exports, and passes over a port, and for `tests_only` an interface or object type, that what its
-  own file makes public refers to (a parameter, a return type, a property of an exported type), which the reader marks
-  with the new class field `surfaced` and the filter of that name: another file that passes an object literal uses it
-  without naming it. A reference from the type itself, or from a ring of interfaces and object types that refer only to
-  each other, does not count. Left out it is false, and Python's reader marks no class surfaced, so no Python finding
-  changes.
+  own file makes public refers to (a parameter, a return type, a property of an exported type), with the filter
+  `surfaced`: another file that passes an object literal uses it without naming it. The reader says only what each
+  declaration of the top level refers to (`SourceFile.surface`); the engine works out what that reaches once per file,
+  each declaration's references read once, so a file of 3000 interfaces that all refer to each other costs as much as
+  one that refers to nothing. A reference from the type itself, or from a ring of interfaces and object types that
+  refer only to each other, does not count. Left out it is false, and Python's reader says no surface, so no Python
+  finding changes.
 - `guards.dead-code.entry_points: [<file>:<name>, ...]`, the public names something outside the app calls (a
   framework or a host that runs it, such as an editor calling an extension's `deactivate`), which `tests_only` no
   longer lists though no test names them; every `xarch check` names each in its enforcement section

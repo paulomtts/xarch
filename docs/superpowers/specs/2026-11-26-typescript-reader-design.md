@@ -425,6 +425,15 @@ does count, since `tests_only` holds the class to account itself, and when nothi
 shape after it once it is gone. A class is never surfaced: the user's ruling of 4.5 (methods make a port, fields only a
 record) is unchanged. Python's data file says `structural: false`, so no Python finding changes.
 
+**Corrected during implementation: the surface is worked out once.** The reader first worked out, for every
+declaration, every declaration it reaches, and then joined those sets for each pair of an exported declaration and a
+shape it reaches: on a file of 3000 interfaces that refer to each other that took 143 seconds, where reading the file
+takes under 2. The reader now says only what each declaration of the top level refers to (`SourceFile.surface`, one
+entry per name it binds, with whether it is exported and whether it is a shape), and `rules`' logic works out which
+shapes that reaches, with no word of TypeScript: the rings of declarations that reach each other, found by one walk
+(Tarjan's), then each ring in order of the rings that lead to it, so each declaration's references are read once. A
+row pins that count on such a file.
+
 ## 5. Data files
 
 ### 5.1 `xarch/architectures/presets/language/typescript.yaml`

@@ -6,7 +6,7 @@ import pytest
 from tests.modules.rules.application.logic.checks import dead_code as violations
 from tests.modules.rules.application.logic.checks import only_by_tests, untested
 from tests.modules.rules.builders import BRACE, imp, in_tests, profile, source
-from xarch.modules.rules.domain.parsed import Class, Function, Method
+from xarch.modules.rules.domain.parsed import Class, Function, Method, Surface
 from xarch.modules.rules.domain.published import Weak
 
 PROTOCOL = ("typing", "Protocol")
@@ -228,35 +228,40 @@ STRUCTURAL = replace(BRACE, structural=True)
 BRACE_PORTS = "modules/docs/application/ports/repo.ts"
 
 
-def brace_ports(*classes: Class, language=STRUCTURAL) -> list[str]:
+def reaching(name: str) -> tuple[Surface, ...]:
+    """A surface on which a public function of the file refers to name."""
+    return Surface(name, True, True), Surface("make", True, False, frozenset({name}))
+
+
+def brace_ports(*classes: Class, language=STRUCTURAL, surface: tuple[Surface, ...] = ()) -> list[str]:
     checked = profile(dead_code=True, language=language)
-    ports = source(BRACE_PORTS, classes=classes, language=language)
+    ports = source(BRACE_PORTS, classes=classes, language=language, surface=surface)
     return [str(v) for v in violations([ports, source(SERVICE.replace(".py", ".ts"), language=language)], [], checked,
                                        True)]
 
 
-@pytest.mark.parametrize("language, cls, expected", [
-    pytest.param(STRUCTURAL, replace(REPO, public=False), [], id="structural: one its file does not export is no port"),
-    pytest.param(STRUCTURAL, replace(REPO, surfaced=True), [],
+@pytest.mark.parametrize("language, cls, surface, expected", [
+    pytest.param(STRUCTURAL, replace(REPO, public=False), (), [], id="structural: one its file does not export is no port"),
+    pytest.param(STRUCTURAL, REPO, reaching("Repo"), [],
                  id="structural: one its own file's public surface refers to is used"),
-    pytest.param(STRUCTURAL, REPO, ["Repo"], id="structural: an exported one that nothing refers to is still a port"),
-    pytest.param(BRACE, replace(REPO, public=False), ["Repo"], id="by name: one not public is still a port"),
-    pytest.param(BRACE, replace(REPO, surfaced=True), ["Repo"], id="by name: what the reader says surfaced is not read"),
+    pytest.param(STRUCTURAL, REPO, (), ["Repo"], id="structural: an exported one that nothing refers to is still a port"),
+    pytest.param(BRACE, replace(REPO, public=False), (), ["Repo"], id="by name: one not public is still a port"),
+    pytest.param(BRACE, REPO, reaching("Repo"), ["Repo"], id="by name: what the reader says surfaced is not read"),
 ])
 def test_under_a_language_whose_types_match_by_shape_a_port_is_one_its_file_exports_and_its_surface_does_not_use(
-        language, cls, expected):
-    assert brace_ports(cls, language=language) == [
+        language, cls, surface, expected):
+    assert brace_ports(cls, language=language, surface=surface) == [
         f"app/{BRACE_PORTS}:3: {name} is a port that nothing else in the app names (dead-code)" for name in expected]
 
 
-@pytest.mark.parametrize("language, surfaced, expected", [
-    pytest.param(STRUCTURAL, True, [], id="structural: one its own file's public surface refers to is used"),
-    pytest.param(STRUCTURAL, False, ["Shape"], id="structural: one nothing refers to is listed"),
-    pytest.param(BRACE, True, ["Shape"], id="by name: what the reader says surfaced is not read"),
+@pytest.mark.parametrize("language, surface, expected", [
+    pytest.param(STRUCTURAL, reaching("Shape"), [], id="structural: one its own file's public surface refers to is used"),
+    pytest.param(STRUCTURAL, (), ["Shape"], id="structural: one nothing refers to is listed"),
+    pytest.param(BRACE, reaching("Shape"), ["Shape"], id="by name: what the reader says surfaced is not read"),
 ])
 def test_under_a_language_whose_types_match_by_shape_tests_only_passes_over_a_type_its_surface_uses(
-        language, surfaced, expected):
+        language, surface, expected):
     path = "modules/docs/application/logic/rule.ts"
-    file = source(path, classes=(Class(3, "Shape", record=True, surfaced=surfaced),), language=language)
+    file = source(path, classes=(Class(3, "Shape", record=True),), language=language, surface=surface)
     assert listed_only(file, checked=profile(dead_code=True, tests_only=True, language=language)) == [
         f"app/{path}:3: {name}" for name in expected]

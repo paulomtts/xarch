@@ -107,68 +107,76 @@ def test_a_piece_starts_at_its_decorator(tmp_path):
 
 
 P = "export interface P { a: number }\n"
-"""An exported interface the rows of surfaced refer to."""
+"""An exported interface the rows of the surface refer to."""
 
 
-@pytest.mark.parametrize("text, surfaced", [
-    pytest.param(P, {"P": False}, id="nothing refers to it"),
-    pytest.param(P + "export function f(p: P): void {}", {"P": True}, id="a parameter of an exported function"),
-    pytest.param(P + "export function f(): Promise<Map<string, P[]>> {}", {"P": True}, id="a return type, nested"),
-    pytest.param(P + "export function f(a: P): void;\nexport function f(a: P | 1): void {}", {"P": True},
+@pytest.mark.parametrize("text, refers", [
+    pytest.param(P, {"P": set()}, id="nothing refers to it"),
+    pytest.param(P + "export function f(p: P): void {}", {"f": {"P"}}, id="a parameter of an exported function"),
+    pytest.param(P + "export function f(): Promise<Map<string, P[]>> {}", {"f": {"P"}}, id="a return type, nested"),
+    pytest.param(P + "export function f(a: P): void;\nexport function f(a: P | 1): void {}", {"f": {"P"}},
                  id="overloads"),
-    pytest.param(P + "export interface T { x: 1 }\nexport function f(t: T & { p: P }) {}", {"P": True, "T": True},
+    pytest.param(P + "export interface T { x: 1 }\nexport function f(t: T & { p: P }) {}", {"f": {"P", "T"}},
                  id="an intersection and an object type written in place"),
-    pytest.param(P + "export const f = (p: P): void => {};", {"P": True}, id="an exported const arrow"),
-    pytest.param(P + "type Spawn = () => P;\nexport const spawn: Spawn = make;", {"P": True},
-                 id="through the annotation of an exported const and a type alias that is not exported"),
-    pytest.param(P + "export const s = {} satisfies P;", {"P": True}, id="what an exported const satisfies"),
-    pytest.param(P + "export class C { constructor(o: P) {} }", {"P": True}, id="a constructor parameter"),
-    pytest.param(P + "export class C { constructor(private o: P) {} }", {"P": True},
+    pytest.param(P + "export const f = (p: P): void => {};", {"f": {"P"}}, id="an exported const arrow"),
+    pytest.param(P + "type Spawn = () => P;\nexport const spawn: Spawn = make;", {"Spawn": {"P"}, "spawn": {"Spawn"}},
+                 id="the annotation of a const and a type alias"),
+    pytest.param(P + "export const s = {} satisfies P;", {"s": {"P"}}, id="what a const satisfies"),
+    pytest.param(P + "export class C { constructor(o: P) {} }", {"C": {"P"}}, id="a constructor parameter"),
+    pytest.param(P + "export class C { constructor(private o: P) {} }", {"C": {"P"}},
                  id="a constructor parameter that is a private property"),
-    pytest.param(P + "export class C { on(p: P): void {} }", {"P": True}, id="a public method's parameter"),
-    pytest.param(P + "export class C { get g(): P { return x; } }", {"P": True}, id="a getter's type"),
-    pytest.param(P + "export class C { field: P | null = null; }", {"P": True}, id="a public field"),
-    pytest.param(P + "export class C implements P { a = 1; }", {"P": True}, id="what an exported class implements"),
-    pytest.param(P + "export class C { private last: P | null = null; }", {"P": False}, id="a private field"),
-    pytest.param(P + "export class C { protected m(p: P) {} #n(p: P) {} private o(p: P) {} }", {"P": False},
+    pytest.param(P + "export class C { on(p: P): void {} }", {"C": {"P"}}, id="a public method's parameter"),
+    pytest.param(P + "export class C { get g(): P { return x; } }", {"C": {"P"}}, id="a getter's type"),
+    pytest.param(P + "export class C { field: P | null = null; }", {"C": {"P"}}, id="a public field"),
+    pytest.param(P + "export class C implements P { a = 1; }", {"C": {"P"}}, id="what a class implements"),
+    pytest.param(P + "export class C { private last: P | null = null; }", {"C": set()}, id="a private field"),
+    pytest.param(P + "export class C { protected m(p: P) {} #n(p: P) {} private o(p: P) {} }", {"C": set()},
                  id="methods that are not public"),
-    pytest.param(P + "export class C { private constructor(p: P) {} }", {"P": False}, id="a private constructor"),
-    pytest.param(P + "export function f() { const p: P = { a: 1 }; return p; }", {"P": False},
+    pytest.param(P + "export class C { private constructor(p: P) {} }", {"C": set()}, id="a private constructor"),
+    pytest.param(P + "export function f() { const p: P = { a: 1 }; return p; }", {"f": set()},
                  id="a body is no signature"),
-    pytest.param(P + "function f(p: P) {}\nclass H { m(p: P) {} }", {"P": False},
-                 id="declarations that are not exported, and that nothing exported reaches"),
+    pytest.param(P + "function f(p: P) {}\nclass H { m(p: P) {} }", {"f": {"P"}, "H": {"P"}},
+                 id="declarations that are not exported"),
     pytest.param(P + "type Outcome = { failure: P } | { ok: true };\nexport function run(): Outcome {}",
-                 {"P": True}, id="a type alias not exported that an exported signature reaches"),
-    pytest.param(P + "export type Outcome = { failure: P } | { ok: true };", {"P": True},
-                 id="an exported type alias that is no object type"),
-    pytest.param(P + "export interface Q { p: P }", {"P": True, "Q": False}, id="an exported interface's property"),
+                 {"Outcome": {"P"}, "run": {"Outcome"}}, id="a type alias that is no object type"),
+    pytest.param(P + "export interface Q { p: P }", {"Q": {"P"}}, id="an interface's property"),
     pytest.param("export interface Q { m(p: P): R; (x: S): void; new (y: U): V; [k: string]: W }\n"
-                 "export interface P { a: 1 }\nexport interface R { a: 1 }\nexport interface S { a: 1 }\n"
-                 "export interface U { a: 1 }\nexport interface V { a: 1 }\nexport interface W { a: 1 }",
-                 dict.fromkeys("PRSUVW", True) | {"Q": False}, id="every member of an interface"),
-    pytest.param(P + "export interface Q extends P { m(): void }", {"P": True, "Q": False},
-                 id="what an exported interface extends"),
-    pytest.param(P + "export type O = { p: P };", {"P": True, "O": False}, id="an exported object type"),
-    pytest.param("export interface N { next: N | null; m(): void }", {"N": False},
-                 id="a reference from itself does not count"),
-    pytest.param("export interface A { b: B }\nexport interface B { a: A }", {"A": False, "B": False},
-                 id="two that refer only to each other do not count"),
-    pytest.param("export interface A { b: B }\nexport interface B { a: A }\nexport function f(a: A) {}",
-                 {"A": True, "B": True}, id="two that refer to each other, reached from outside their ring"),
-    pytest.param("export class T { on(k: K): void {} }\nexport interface K { t: T }", {"K": True},
-                 id="a class in a ring counts, being a declaration the checks hold to account itself"),
-    pytest.param(P + "function f(p: P) {}\nexport { f };", {"P": True}, id="exported by an export list"),
-    pytest.param(P + "function f(p: P) {}\nexport { f as g };", {"P": True}, id="exported under another name"),
-    pytest.param(P + "function f(p: P) {}\nexport default f;", {"P": True}, id="exported as the default"),
-    pytest.param(P + "export default function (p: P) {}", {"P": True}, id="an anonymous default function"),
-    pytest.param(P + "export function f<P>(p: P): P {}", {"P": False}, id="a type parameter of the same name"),
-    pytest.param(P + "export function f(p: ns.P): void {}", {"P": False}, id="a member of a namespace is another name"),
-    pytest.param(P + "export class C {}\nexport function f(c: C, p: P) {}", {"P": True, "C": False},
-                 id="a class is never surfaced: only an interface or an object type is"),
-    pytest.param("interface P { m(): void }\nexport function f(p: P) {}", {"P": True},
-                 id="an interface not exported is surfaced too"),
+                 + "".join(f"export interface {name} {{ a: 1 }}\n" for name in "PRSUVW"),
+                 {"Q": set("PRSUVW")}, id="every member of an interface"),
+    pytest.param(P + "export interface Q extends P { m(): void }", {"Q": {"P"}}, id="what an interface extends"),
+    pytest.param(P + "export type O = { p: P };", {"O": {"P"}}, id="an object type"),
+    pytest.param("export interface N { next: N | null; m(): void }", {"N": {"N"}}, id="a reference to itself"),
+    pytest.param("export interface A { b: B }\nexport interface B { a: A }", {"A": {"B"}, "B": {"A"}},
+                 id="two that refer to each other"),
+    pytest.param("export class T { on(k: K): void {} }\nexport interface K { t: T }", {"T": {"K"}, "K": {"T"}},
+                 id="a class and an interface that refer to each other"),
+    pytest.param(P + "export function f<P>(p: P): P {}", {"f": set()}, id="a type parameter of the same name"),
+    pytest.param(P + "export function f(p: ns.P): void {}", {"f": set()}, id="a member of a namespace is another name"),
+    pytest.param(P + "export class C {}\nexport function f(c: C, p: P) {}", {"f": {"C", "P"}}, id="a class"),
 ])
-def test_an_interface_or_object_type_is_surfaced_when_the_exported_surface_of_its_file_refers_to_it(
-        tmp_path, text, surfaced):
-    read = read_ts(tmp_path, {"src/a.ts": text}, "a.ts")
-    assert {c.name: c.surfaced for c in read.classes if c.name in surfaced} == surfaced
+def test_the_surface_of_a_declaration_refers_to_the_declarations_of_its_file_its_signature_and_its_types_name(
+        tmp_path, text, refers):
+    surface = read_ts(tmp_path, {"src/a.ts": text}, "a.ts").surface
+    declared = {declaration.name for declaration in surface}
+    assert {s.name: s.refers & declared for s in surface if s.name in refers} == refers
+
+
+@pytest.mark.parametrize("text, flags", [
+    pytest.param(P, {"P": (True, True)}, id="an exported interface"),
+    pytest.param("interface P { m(): void }", {"P": (False, True)}, id="an interface not exported"),
+    pytest.param("export type O = { a: 1 };\nexport type U = A | B;", {"O": (True, True), "U": (True, False)},
+                 id="a type alias of an object type is a shape, one of a union is not"),
+    pytest.param("export class C {}", {"C": (True, False)}, id="a class is no shape"),
+    pytest.param("function f() {}\nexport { f };", {"f": (True, False)}, id="exported by an export list"),
+    pytest.param("function f() {}\nexport { f as g };", {"f": (True, False)}, id="exported under another name"),
+    pytest.param("function f() {}\nexport default f;", {"f": (True, False)}, id="exported as the default"),
+    pytest.param("export default function (p: P) {}", {"default": (True, False)}, id="an anonymous default function"),
+    pytest.param("export const a = 1, b = 2;\nconst { c, d } = o;\nexport { d };",
+                 {"a": (True, False), "b": (True, False), "c": (False, False), "d": (True, False)},
+                 id="each name a variable statement binds"),
+])
+def test_each_declaration_of_the_surface_says_whether_its_file_exports_it_and_whether_it_is_a_shape(
+        tmp_path, text, flags):
+    surface = read_ts(tmp_path, {"src/a.ts": text}, "a.ts").surface
+    assert {s.name: (s.public, s.shape) for s in surface if s.name in flags} == flags
+

@@ -145,9 +145,7 @@ class Class:
     InterfaceMark); public: it is for other files to use, as the language's reader says; record: it is a record, as the
     language's reader says; base_names: each of its bases by the name it is written with, its last step ("" for a base
     that is no name), in the order of bases, so that a base no import binds, such as a class of its own file, is still
-    named; surfaced: what the public surface of its own file reaches refers to it, as the language's reader says (one
-    whose types match by their shape says so of an interface or object type that a signature or a type its file
-    makes public uses, so that the file's users use it without naming it; a reader that says none leaves it false)."""
+    named."""
     line: int
     name: str
     bases: tuple[Ref, ...] = ()
@@ -162,7 +160,19 @@ class Class:
     public: bool = True
     record: bool = False
     base_names: tuple[str, ...] = ()
-    surfaced: bool = False
+
+
+@dataclass(frozen=True)
+class Surface:
+    """A declaration of the top level of a file as the types the file makes public reach it, as the language's reader
+    says (one whose types match by their shape says so; another says none): the name it binds (one for each name a
+    declaration binds), whether the file makes it public, whether it is a shape, a type that matches by its shape,
+    which the file's users use without naming it, and the names its surface refers to, each leading to the
+    declarations of the file that bind it."""
+    name: str
+    public: bool
+    shape: bool
+    refers: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -311,8 +321,10 @@ class SourceFile:
     the file is a test that sits beside the code it tests, below the app root (testing.beside); its path is below the
     app root, and it is no file of the app's code. exported holds, as (the name exported, the name of the
     declaration), each declaration of its own top level the file exports under another name than its own, or with
-    none of its own, as its reader reads it, so that an import of that name names the declaration. error is how it
-    fails to parse, and then it holds nothing else."""
+    none of its own, as its reader reads it, so that an import of that name names the declaration. surface holds each
+    declaration of its top level as the types it makes public reach it (see Surface), as a reader whose types match
+    by their shape reads it; another reader leaves it empty. error is how it fails to parse, and then it holds
+    nothing else."""
     name: str
     path: tuple[str, ...]
     imports: tuple[Import, ...]
@@ -335,3 +347,4 @@ class SourceFile:
     beside: bool = False
     lines: int = 0
     exported: tuple[tuple[str, str], ...] = ()
+    surface: tuple[Surface, ...] = ()

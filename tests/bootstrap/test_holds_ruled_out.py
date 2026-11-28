@@ -110,6 +110,7 @@ RULED_OUT = {
         "modules/rules/application/logic/shared.py",
         "modules/rules/application/logic/sources.py",
         "modules/rules/application/logic/stand_ins.py",
+        "modules/rules/application/logic/surfaces.py",
         "modules/rules/application/logic/targets.py",
         "modules/rules/application/logic/tier_of.py",
         "modules/rules/application/logic/twins.py",

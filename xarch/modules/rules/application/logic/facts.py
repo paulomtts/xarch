@@ -40,8 +40,9 @@ turns its language's imports and names into such paths, and a fact into the app 
     comment             each comment, text as written, name the marker it opens with; doc when it is a doc comment
     class               each class defined at the top level, name its name, names those its bases and body mention;
                         exception, record, interface and immutable when it is one (below); public when the reader
-                        says it is public; surfaced when the reader says what the public surface of its own file
-                        reaches refers to it; bases every class it derives from, however far (below)
+                        says it is public; surfaced when the surface its file makes public reaches it, as the
+                        reader reads that surface (see surfaces.surfaced); bases every class it derives from,
+                        however far (below)
     function            each function defined at the top level or in a class of the top level, name its name, path
                         its class and its name; top-level when it is in no class; public when the reader says it is
                         public; forwards when it is a method the reader says only forwards, text the callee it
@@ -83,6 +84,7 @@ from xarch.kernel.source import Import
 from xarch.modules.rules.application.logic.filters import in_scope
 from xarch.modules.rules.application.logic.imports import dotted, named_targets, targets
 from xarch.modules.rules.application.logic.places import place
+from xarch.modules.rules.application.logic.surfaces import surfaced
 from xarch.modules.rules.application.logic.tier_of import tested
 from xarch.modules.rules.domain.parsed import Class, Function, SourceFile
 from xarch.modules.rules.domain.profile import Profile
@@ -209,7 +211,8 @@ def _facts(kind: str, read: Read, profile: Profile, cache: Placements, defined: 
         case "class":
             ports = {c.name: c for c in file.classes if c.interface}
             side = root if not read.in_tests or file.beside else facts.tests_root
-            return tuple(Fact("class", c.line, (c.name,), c.name, _class(c, read, defined, ports),
+            shapes = surfaced(file.surface)
+            return tuple(Fact("class", c.line, (c.name,), c.name, _class(c, read, defined, ports, shapes),
                               names=c.named, bases=_lineage((side, *read.steps, c.name), defined.bases))
                          for c in file.classes)
         case "function":
@@ -418,11 +421,11 @@ def _placed(profile: Profile, cache: Placements, path: tuple[str, ...]) -> Place
     return found[path]
 
 
-def _class(cls: Class, read: Read, defined: Defined, ports: dict[str, Class]) -> frozenset[str]:
+def _class(cls: Class, read: Read, defined: Defined, ports: dict[str, Class], shapes: set[str]) -> frozenset[str]:
     exception = (read.steps, cls.name) in defined.exceptions and not read.in_tests
     return frozenset(n for n, on in (("exception", exception), ("record", cls.record),
                                      ("interface", ports.get(cls.name) is cls), ("immutable", cls.immutable),
-                                     ("public", cls.public), ("surfaced", cls.surfaced)) if on)
+                                     ("public", cls.public), ("surfaced", cls.name in shapes)) if on)
 
 
 def _built(func: tuple[str, ...], defined: Defined) -> frozenset[str]:

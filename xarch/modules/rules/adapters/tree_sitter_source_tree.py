@@ -193,19 +193,18 @@ named with `#`; no name is private by a prefix. The pieces of a file are its fun
 each from its first line (its export and its decorators included) to its last, and the methods of its classes, each
 from its first decorator to the end of its last overload, in the order of their first line.
 
-An interface or object type is surfaced when what the file makes public reaches it, since a type matches by its shape
-and the file's users use it without naming it. The surface of a declaration is the type names it writes but those a
-type parameter of it binds and a namespace's member (`ns.T`): a function's, an arrow's or a function expression's
-parameter types and return type, each overload's; a class's `extends` and `implements` names, and, of each member that
-is public, its type, its parameters' types and its return type (a constructor's parameters whatever they are written
-with); an interface's `extends` and whole body; a type alias's whole value; a variable's annotation, its value's
-signature when that is an arrow or a function expression, and the type an `as` or a `satisfies` of its value names. A
-body is never read. Each name that a declaration of the top level binding a type declares (a class, an interface, a
-type alias, an enum, exported or not) leads to that declaration's surface in turn. A shape is surfaced when such a way
-leads to it from a declaration the file exports, by any form, that is no interface or object type (a function, a
-class, a variable, any other type alias), or from an exported one the shape itself does not lead back to: a shape is
-never surfaced by itself, nor is a ring of shapes that refer only to each other, though a class in a ring holds the
-shapes it leads to, since the checks hold the class to account itself. A class is never surfaced.
+The surface of a file (surface) holds each name a declaration of the top level binds (each name of a destructuring,
+`default` for one written with none), in the order of the text, with whether an export makes it public, by any form,
+whether it is a shape (an interface, or a type alias of an object type), since a type matches by its shape and the
+file's users use it without naming it, and the type names its surface writes, each of which leads to the declarations
+of the file that bind it. The surface of a declaration is the type names it writes but those a type parameter of it
+binds and a namespace's member (`ns.T`): a function's, an arrow's or a function expression's parameter types and
+return type, each overload's; a class's `extends` and `implements` names, and, of each member that is public, its
+type, its parameters' types and its return type (a constructor's parameters whatever they are written with); an
+interface's `extends` and whole body; a type alias's whole value; a variable's annotation, its value's signature when
+that is an arrow or a function expression, and the type an `as` or a `satisfies` of its value names. A body is never
+read. The reader says only what each declaration refers to; what the surface reaches, and which shape that makes
+used, the checks work out over it.
 
 A function is read from the declaration that holds its body, the last of its overloads (an interface's method
 signature, or an abstract method, has none, and its body is empty, as a Protocol's `...` methods are). Its parameters
@@ -313,6 +312,7 @@ from xarch.modules.rules.domain.parsed import (
     Signature,
     SoleCall,
     SourceFile,
+    Surface,
     Table,
     Test,
     Union,
@@ -753,7 +753,7 @@ def _parsed(name: str, path: tuple[str, ...], text: str, parser: Any, standard: 
                       constants=found.constants,
                       unmentioned=frozenset(key for key, bound in reading.taken if bound not in mentioned),
                       pieces=found.pieces, tests=declaring.tests(nodes, found.functions, declared), lines=source.lines(),
-                      exported=_renamed(tree.root_node, source))
+                      exported=_renamed(tree.root_node, source), surface=found.surface)
 
 
 def _nodes(root: Any) -> Iterable[Any]:
@@ -1661,6 +1661,7 @@ class _Declared:
     module_functions: tuple[str, ...]
     functions: tuple[Function, ...]
     pieces: tuple[Piece, ...]
+    surface: tuple[Surface, ...]
 
 
 class _Declaring:
@@ -1684,7 +1685,6 @@ class _Declaring:
         self.functions: list[Function] = []
         self.pieces: list[Piece] = []
         self.candidates: list[tuple[str, int]] = []
-        self.shapes: list[bool] = []
 
     def _text(self, node: Any) -> str:
         return _written(node, self.source)
@@ -1721,11 +1721,9 @@ class _Declaring:
                 self.constants.append(Constant(self._line(outer), "default", _named(list(_nodes(node)), self.source),
                                                True))
         functions = tuple(dict.fromkeys(name for name, binds in self.candidates if self.module.counts.get(name) == binds))
-        surfaced = _surfaced(root, self.source, exported)
-        self.classes = [replace(c, surfaced=True) if shape and c.name in surfaced else c
-                        for c, shape in zip(self.classes, self.shapes, strict=True)]
         return _Declared(tuple(self.classes), tuple(self.unions), tuple(self.constants), functions,
-                         tuple(self.functions), tuple(sorted(self.pieces, key=lambda p: (p.first, p.kind != CLASS))))
+                         tuple(self.functions), tuple(sorted(self.pieces, key=lambda p: (p.first, p.kind != CLASS))),
+                         _surface_of(root, self.source, exported))
 
     def _variables(self, outer: Any, node: Any, exported: frozenset[str]) -> None:
         """The constants a `const`, `let` or `var` statement binds, each name of a destructuring, and the functions a
@@ -1821,7 +1819,6 @@ class _Declaring:
         self.classes.append(Class(line, name, bases, methods, attributes, _named(list(_nodes(outer)), self.source) - {name},
                                   exception, fields, types, immutable, interface, public, record,
                                   tuple(written for _, written, _ in read)))
-        self.shapes.append(shape)
         self.pieces.append(Piece(CLASS, name, self._line(outer), self._last(outer)))
 
     def _methods(self, members: list[Any], owner: str) -> tuple[Method, ...]:
@@ -2102,54 +2099,31 @@ def _exported(root: Any, source: _Text) -> frozenset[str]:
     return frozenset(names)
 
 
-_SHAPES = frozenset({"interface_declaration", "type_alias_declaration"})
-"""The declarations whose whole text past their name is a type: an interface, and a type alias, whose value is one."""
 _SIGNED = _TOP_FUNCTIONS | _EXPRESSIONS | _METHODS
 """The declarations whose surface is their signature: their parameters' types and their return type."""
 
 
-def _surfaced(root: Any, source: _Text, exported: frozenset[str]) -> frozenset[str]:
-    """The names of the top level's interfaces and object types that what the file makes public reaches: from each
-    declaration of the top level it exports, by any form, through the type names its surface writes (see _surface),
-    each a declaration of the top level that binds a type, exported or not, and through theirs in turn. A shape is
-    reached when the way starts from an exported declaration that is no interface or object type (a function, a class,
-    a variable, any other type alias), or from one that the shape itself does not reach: so that no shape counts by a
-    reference from itself, nor a ring of shapes that refer only to each other."""
-    declared: list[tuple[str, bool, bool, frozenset[str]]] = []
+def _surface_of(root: Any, source: _Text, exported: frozenset[str]) -> tuple[Surface, ...]:
+    """Each declaration of the top level as the types the file makes public reach it: each name it binds (each name
+    of a destructuring, `default` for one written with none), whether an export makes it public, by any form, whether
+    it is a shape (an interface, or a type alias of an object type), and the type names its surface writes (see
+    _surface)."""
+    found: list[Surface] = []
     for group in _overloads(list(_top(root)), source):
         outer, node = group[0]
         if node.type in ("lexical_declaration", "variable_declaration"):
             for declarator in (child for child in node.named_children if child.type == "variable_declarator"):
-                public = outer.type == "export_statement" or any(_written(bound, source) in exported
-                                                                for bound in _names(declarator.child_by_field_name("name")))
-                declared.append(("", public, False, _surface([declarator], source)))
+                refers = _surface([declarator], source)
+                found += [Surface(name, outer.type == "export_statement" or name in exported, False, refers)
+                          for name in (_written(bound, source) for bound in _names(declarator.child_by_field_name("name")))]
             continue
         name = _declared_name(node, source)
-        public = outer.type == "export_statement" or name in exported
         shape = node.type == "interface_declaration" or (
             node.type == "type_alias_declaration" and node.child_by_field_name("value") is not None
             and node.child_by_field_name("value").type in ("object_type", "generic_type"))
-        binds = node.type in _CLASSES_WRITTEN or node.type in _SHAPES or node.type == "enum_declaration"
-        declared.append((name if binds else "", public, shape, _surface([item[1] for item in group], source)))
-    types: dict[str, list[int]] = {}
-    for index, (name, _, _, _) in enumerate(declared):
-        if name:
-            types.setdefault(name, []).append(index)
-
-    def reach(start: int) -> set[int]:
-        found: set[int] = set()
-        stack = [start]
-        while stack:
-            for target in (t for name in declared[stack.pop()][3] for t in types.get(name, ())):
-                if target not in found:
-                    found.add(target)
-                    stack.append(target)
-        return found
-
-    reached = [reach(index) for index in range(len(declared))]
-    return frozenset(declared[target][0] for root_at, (_, public, shape, _) in enumerate(declared) if public
-                     for target in reached[root_at]
-                     if declared[target][2] and (not shape or root_at not in reached[target] | {target}))
+        found.append(Surface(name, outer.type == "export_statement" or name in exported, shape,
+                             _surface([item[1] for item in group], source)))
+    return tuple(found)
 
 
 def _surface(nodes: list[Any], source: _Text) -> frozenset[str]:
