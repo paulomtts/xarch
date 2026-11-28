@@ -5,8 +5,8 @@ contract's own.
     At    a place in a file, as the enforcement section names a skip or a dynamic import; the command line shows it
     Unresolved an import the reader could not follow, as the enforcement section lists it; the command line shows it
     Weak  a check met to the letter only, which the enforcement section lists and the command line shows
-    KnownName a public name only the tests use that the profile accepts, which the enforcement section names and the
-          command line shows
+    KnownName a public name no other file of the app names that the profile accepts, as only the tests' or as called
+          from outside the app, which the enforcement section names and the command line shows
     Translation a pair of classes no-twins accepts as a translation, which the enforcement section names and the
           command line shows
     Slot  a slot of a check as a profile writes it, which `profile explain checks` shows
@@ -70,8 +70,9 @@ class Weak:
 
 @dataclass(frozen=True)
 class KnownName:
-    """A public name only the tests use that the profile accepts as such (guards.dead-code.known): the file defining
-    it, as shown, its line, and the name."""
+    """A public name no other file of the app names that the profile accepts: as only the tests'
+    (guards.dead-code.known), or as called from outside the app (guards.dead-code.entry_points); the file defining it,
+    as shown, its line, and the name."""
     file: str
     line: int
     name: str

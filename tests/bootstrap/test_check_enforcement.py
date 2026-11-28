@@ -41,6 +41,7 @@ def test_the_json_enforcement_always_holds_every_key():
         "ungoverned": {"count": 0, "folders": [], "files": []},
         "excluded": [],
         "known": [],
+        "entry_points": [],
         "translated": [],
         "init_files": [],
         "skipped": {"count": 0, "at": []},
@@ -211,6 +212,36 @@ def test_a_public_name_the_profile_accepts_as_only_the_tests_is_named_and_an_ent
         f"    weak: {gone}"]
     document = json.loads(check("--profile", "arch/mine.yaml", "--format", "json").stdout)
     assert document["enforcement"]["known"] == [{"file": "app/kernel/ids.py", "line": 1, "name": "make"}]
+
+
+def test_a_public_name_the_profile_says_something_outside_the_app_calls_is_named_with_no_test_and_a_stale_entry_fails_strict(
+        tmp_path):
+    shutil.copytree(BUNDLED, tmp_path / "arch")
+    text = (BUNDLED / "web.yaml").read_text().replace(
+        "  dead-code: {untested: true}\n",
+        "  dead-code: {tests_only: true, entry_points: [kernel/ids.py:shut_down, kernel/ids.py:gone]}\n")
+    (tmp_path / "arch/mine.yaml").write_text(text)
+    (tmp_path / "app/kernel/ids.py").write_text("def shut_down():\n    return 1\n")
+    gone = ("app/kernel/ids.py: kernel/ids.py defines no public class or top-level function gone, which "
+            "guards.dead-code.entry_points lists (guards.dead-code.entry_points)")
+    result = check("--profile", "arch/mine.yaml", "--strict")
+    assert result.exit_code == 1
+    assert result.stdout.splitlines() == [
+        "OK: no violations", "enforcement",
+        "  profile:     arch/mine.yaml (custom; compared with web, closest; match 100%)",
+        "    entry_points: the tests-only check accepts kernel/ids.py:shut_down as a name something outside the app "
+        "calls (guards.dead-code.entry_points)",
+        "    entry_points: the tests-only check accepts kernel/ids.py:gone as a name something outside the app calls "
+        "(guards.dead-code.entry_points)",
+        "  entry_points: app/kernel/ids.py:1: shut_down is public and no other file of the app names it: something "
+        "outside the app calls it, which the profile declares (guards.dead-code.entry_points)",
+        f"  weak:        {gone}",
+        "      fix: drop kernel/ids.py:gone from guards.dead-code.entry_points, or name the file and the name as they "
+        "are now",
+        "strict:      1 finding fails the check",
+        f"    weak: {gone}"]
+    document = json.loads(check("--profile", "arch/mine.yaml", "--format", "json").stdout)
+    assert document["enforcement"]["entry_points"] == [{"file": "app/kernel/ids.py", "line": 1, "name": "shut_down"}]
 
 
 LOST = 'app/kernel/a.py:2: import ".ordr" names no file of the app'

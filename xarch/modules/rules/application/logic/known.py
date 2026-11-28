@@ -1,12 +1,14 @@
-"""The public names a profile accepts as only the tests' (guards.dead-code.known), held against what the tests-only
-check lists (guards.dead-code.tests_only). An entry is `<file below the app>:<name>`. A name the check lists that an
-entry names is accepted when a test names it too: the enforcement section names it, and it is no longer listed. An
-entry is itself listed, weak, when its file defines no public class (an exception aside) or top-level function of its
-name, when the check does not list that name because another file of the app names it, and when no test names it
-either (in place of what the check lists of the name), so that the list cannot outlive what it accepts. A test names
-a name in its code: what it imports, and what its functions and top-level assignments mention (an annotation written
-as a string included); a name only a string of a test holds is not named. Like the check, which compares names by
-their spelling, an entry whose name another file spells is no longer the tests' alone.
+"""The public names a profile accepts as only the tests' (guards.dead-code.known), and those it says something outside
+the app calls (guards.dead-code.entry_points), held against what the tests-only check lists
+(guards.dead-code.tests_only). An entry of either is `<file below the app>:<name>`. A name the check lists that an
+entry of known names is accepted when a test names it too, one an entry of entry_points names with no test: the
+enforcement section names it, and it is no longer listed. An entry is itself listed, weak, when its file defines no
+public class (an exception aside) or top-level function of its name, when the check does not list that name because
+another file of the app names it, and, for known, when no test names it either (in place of what the check lists of
+the name), so that the list cannot outlive what it accepts. A test names a name in its code: what it imports, and what
+its functions and top-level assignments mention (an annotation written as a string included); a name only a string
+of a test holds is not named. Like the check, which compares names by their spelling, an entry whose name another file
+spells is no longer one no other file names.
 """
 from __future__ import annotations
 
@@ -21,39 +23,54 @@ from xarch.modules.rules.domain.rule import Facts, Read
 
 RULE = "dead-code"
 KEY = "guards.dead-code.known"
+ENTRY_POINTS = "guards.dead-code.entry_points"
 
 
 def accepting(listed: Iterable[Violation | Weak], facts: Facts, profile: Profile) -> Accepting:
-    """What the tests-only check listed, the names the profile accepts that a test names taken out and its entries
-    that no longer hold added after; with the check off, all of it as listed and nothing accepted."""
+    """What the tests-only check listed, the names the profile accepts that a test names, and those it says something
+    outside the app calls, taken out, and its entries that no longer hold added after; with the check off, all of it as
+    listed and nothing accepted."""
     listed = tuple(listed)
     if not profile.dead_code or not profile.tests_only:
         return Accepting(listed, ())
     places = {(item.file, item.line) for item in listed if isinstance(item, Weak)}
     tested = frozenset(name for read in facts.files if read.in_tests for name in _named(read.file))
-    known: list[KnownName] = []
+    known, stale = _held(profile.tests_only_known, KEY, places, facts, tested)
+    entry_points, called = _held(profile.tests_only_entry_points, ENTRY_POINTS, places, facts, None)
+    accepted = {(item.file, item.line) for item in (*known, *stale, *entry_points, *called)}
+    return Accepting((*(item for item in listed if not (isinstance(item, Weak) and (item.file, item.line) in accepted)),
+                      *stale, *called), tuple(known), tuple(entry_points))
+
+
+def _held(entries: Iterable[str], key: str, places: set[tuple[str, int]], facts: Facts,
+          tested: frozenset[str] | None) -> tuple[list[KnownName], list[Weak]]:
+    """The names the entries of a key accept, among those the check listed (places), and the entries that no longer
+    hold; tested, the names the tests name, which an entry's name must be among (None: no test is needed)."""
+    accepted: list[KnownName] = []
     stale: list[Weak] = []
-    for entry in profile.tests_only_known:
+    for entry in entries:
         path, _, name = entry.rpartition(":")
         read = next((r for r in facts.files if not r.in_tests and "/".join(r.file.path) == path), None)
         line = _declared(read, name) if read is not None else None
         if read is None or line is None:
             stale.append(Weak(RULE, read.file.name if read is not None else f"{facts.root}/{path}", 0,
-                              f"{path} defines no public class or top-level function {name}, which {KEY} lists "
-                              f"({KEY})", f"drop {entry} from {KEY}, or name the file and the name as they are now"))
-        elif (read.file.name, line) in places and name in tested:
-            known.append(KnownName(read.file.name, line, name))
+                              f"{path} defines no public class or top-level function {name}, which {key} lists "
+                              f"({key})", f"drop {entry} from {key}, or name the file and the name as they are now"))
+        elif (read.file.name, line) in places and (tested is None or name in tested):
+            accepted.append(KnownName(read.file.name, line, name))
         elif (read.file.name, line) in places:
-            stale.append(Weak(RULE, read.file.name, line, f"{name} is listed by {KEY} as only the tests', but no test "
-                                                          f"names it either ({KEY})",
-                              f"make it private when its own file uses it, or delete it, and drop {entry} from {KEY}"))
+            stale.append(Weak(RULE, read.file.name, line, f"{name} is listed by {key} as only the tests', but no test "
+                                                          f"names it either ({key})",
+                              f"make it private when its own file uses it, or delete it, and drop {entry} from {key}"))
+        elif tested is None:
+            stale.append(Weak(RULE, read.file.name, line, f"{name} is listed by {key} as called from outside the app, "
+                                                          f"but another file of the app names it ({key})",
+                              f"drop {entry} from {key}: the app calls it"))
         else:
-            stale.append(Weak(RULE, read.file.name, line, f"{name} is listed by {KEY} as only the tests', but another "
-                                                          f"file of the app names it ({KEY})",
-                              f"drop {entry} from {KEY}: the app uses it"))
-    accepted = {(item.file, item.line) for item in (*known, *stale)}
-    return Accepting((*(item for item in listed if not (isinstance(item, Weak) and (item.file, item.line) in accepted)),
-                      *stale), tuple(known))
+            stale.append(Weak(RULE, read.file.name, line, f"{name} is listed by {key} as only the tests', but another "
+                                                          f"file of the app names it ({key})",
+                              f"drop {entry} from {key}: the app uses it"))
+    return accepted, stale
 
 
 def _declared(read: Read, name: str) -> int | None:

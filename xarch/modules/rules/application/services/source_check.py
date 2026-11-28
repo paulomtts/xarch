@@ -63,7 +63,8 @@ class SourceCheckService:
             unresolved=tuple(UnresolvedView(item, enforcement.detail(item)) for item in state.unresolved),
             accepted=state.accepted, excused=state.excused,
             counterparts=tuple(OwnCheckView(name, read, enforcement.pairing(name, read))
-                               for name, read in state.counterparts))
+                               for name, read in state.counterparts),
+            entry_points=state.entry_points)
 
     def check(self, root: Path, package: str, profile: str, tests: Path | None = None) -> Checked:
         """The violations below root and below tests, each given in full with its links followed, and the state of the
@@ -147,6 +148,7 @@ class SourceCheckService:
                                   run(book["untested"], facts, rules),
                                   [*run(book["pass-through"], facts, rules), *only.listed, *written])
         state = replace(state, checks=tuple((rule.id, read(rule, facts, rules)) for rule in own), known=only.known,
+                        entry_points=only.entry_points,
                         forbidding=tuple(rule.id for rule in own if rule.quantifier == MAY_NOT),
                         translated=twinned.translated, accepted=ratchet.accepted,
                         excused=(*looped.excused, *tiered.excused, *sifted.excused))

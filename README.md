@@ -708,7 +708,7 @@ that switches or configures each (`-` for none: the rule is always on):
 | `closed-tree` | a source file of the app's language that lies in no part | `guards.closed-tree` |
 | `no-duplicates` | two functions or methods of the app with the same code | `guards.no-duplicates` |
 | `no-twins` | two public classes in parts of different names that declare the same fields in the same order: one type written twice; with `min_renamed`, also a copy that renamed a field, and with `min_subset`, one that kept at least half of the other's fields in its order; with `translated`, a pair is no twin when a file of a listed part builds one of the two through an import, imports the other (from the file defining it, or from one that takes it from there), and holds one function that names both; a class a file builds where it defines it is built through no import, and translates nothing; each pair so accepted is named in the enforcement section | `guards.no-twins` |
-| `dead-code` | a port no other file names, a fake no test uses; with `untested`, a file no test of its tier reaches, and with `tests_only`, a public class or top-level function no other file of the app names (only the tests, or nothing, use it); under a `structural` language (TypeScript) a port is one its file exports, and a port, interface or object type that what its own file makes public refers to (`surfaced`) is used; but those `known` accepts, which the enforcement section names instead, each listed as `weak` only; an entry of `known` whose file defines no such name, whose name another file of the app names, or that no test names in its code (a string of a test does not count), is listed as `weak` too | `guards.dead-code`, `fakes` |
+| `dead-code` | a port no other file names, a fake no test uses; with `untested`, a file no test of its tier reaches, and with `tests_only`, a public class or top-level function no other file of the app names (only the tests, or nothing, use it); under a `structural` language (TypeScript) a port is one its file exports, and a port, interface or object type that what its own file makes public refers to (`surfaced`) is used; but those `known` accepts and those `entry_points` declares something outside the app calls (a framework or a host that runs the app, such as an editor calling an extension's `deactivate`; no test is needed), which the enforcement section names instead, each listed as `weak` only; an entry of `known` whose file defines no such name, whose name another file of the app names, or that no test names in its code (a string of a test does not count), is listed as `weak` too, as is an entry of `entry_points` whose file defines no such name or whose name another file of the app names; a name is in one list or the other, never both | `guards.dead-code`, `fakes` |
 | `pass-through` | a method that only forwards its arguments to a collaborator, or returns an attribute of what that call answers; never a violation: listed as `weak`, and fails only `--strict` | `guards.pass-through` |
 | `holds` | a public function at the top level of a part whose `holds` does not list `functions`, or a class (whatever its name) of one that does not list `classes`, but an exception or a record when it lists that kind, each said as the narrowest kind it fits; listed as `weak`, and fails only `--strict` | `parts.holds` |
 | `immutable` | a class a part holds to `classes`, or a record it holds to `records`, when that kind sets `immutable`, that is no immutable record as the language's data file says one is made, an exception aside; listed as `weak`, and fails only `--strict` | `parts.holds.classes.immutable`, `parts.holds.records.immutable` |
@@ -801,6 +801,7 @@ and rule ids may be added, but an existing one keeps its name and meaning.
     "ungoverned": {"count": 0, "folders": [], "files": []},
     "excluded": [],
     "known": [],
+    "entry_points": [],
     "translated": [],
     "init_files": [],
     "skipped": {"count": 0, "at": []},
@@ -841,10 +842,11 @@ check's `accepted` accepts a finding also has `"accepted_findings"` in `enforcem
 - `enforcement`: every key always present, empty when there is nothing to report. `profile.looser` items are
   `{"key", "part", "what", "sentence"}` with `key` one of `imports.may`, `imports.may.types_only`, `imports.libraries`,
   `uses.never`, `untested`, `optional`, `imports.accepted`, `imports.types_only`, `imports.also`, `uses.apply_never`, `testing.skips`, `testing.shared`,
-  `fakes.tiers`, `files.pinned`, `reserved`, `imports.must`, `litmus`, `known`, `checks.accepted`, `structure.accepted`, `tiers.accepted`, `counterparts.accepted`, `translated` (the `sentence` names the full address, such as
+  `fakes.tiers`, `files.pinned`, `reserved`, `imports.must`, `litmus`, `known`, `entry_points`, `checks.accepted`, `structure.accepted`, `tiers.accepted`, `counterparts.accepted`, `translated` (the `sentence` names the full address, such as
   `parts.kernel.imports.may`); `excluded` items
   `{"folder", "reason"}`; `known` items `{"file", "line", "name"}`, each public name `guards.dead-code.known` accepts
-  as only the tests'; `translated` items `{"file", "line", "function", "built", "other"}`, each pair of classes
+  as only the tests'; `entry_points` items `{"file", "line", "name"}`, each public name
+  `guards.dead-code.entry_points` declares something outside the app calls; `translated` items `{"file", "line", "function", "built", "other"}`, each pair of classes
   `no-twins` accepts as a translation (`guards.no-twins.translated`): the function that names both, where it is, the
   class its file builds and the other; `init_files` items `{"file", "state"}`, `state` `missing` or
   `changed`; `skipped.at` and `dynamic.at` items `{"file", "line"}`; `unresolved` items `{"file", "line", "written"}`,
@@ -901,7 +903,8 @@ enforcement
   added to its `imports.libraries` (or `everything`), a name of its `uses.never` list no entry covers any more, a part newly `untested`, a part newly `optional`, a part dropped from a tier's
   `imports.types_only`, a target added to a tier's `imports.also`, a tier no longer `uses.apply_never`, a name dropped from `testing.skips`, a `files` entry no longer
   `pinned`, a target added to a part's `imports.must` or the key dropped, a part redefined without the `litmus` the
-  other gives it, a public name `guards.dead-code.known` accepts that the other's does not, a part
+  other gives it, a public name `guards.dead-code.known` accepts that the other's does not, a public name
+  `guards.dead-code.entry_points` declares that the other's does not, a part
   `guards.no-twins.translated` lists that the other's does not, a line under `evals.placement.lines` set below the
   other's, an entry of `review.never` or `review.mask` the other holds and this one drops, a kind a part's `holds`
   allows that the other's does not (`classes` allowing `records` and `exceptions` too), a setting of a kind it holds
@@ -935,6 +938,10 @@ enforcement
   it and no other file of the app does, the `tests_only` check lists it no more, so the acceptance stays visible
   here. An entry that no longer holds (its file defines no such name, another file of the app names it, or no test
   names it in its code) is listed as `weak` instead.
+- `entry_points`: each public name `guards.dead-code.entry_points` declares something outside the app calls (a
+  framework or a host that runs the app), where it is defined: no other file of the app names it and no test needs
+  to, the `tests_only` check lists it no more, so the declaration stays visible here. An entry that no longer holds
+  (its file defines no such name, or another file of the app names it) is listed as `weak` instead.
 - `init files`: each single file of the profile's `files` that is missing beside the app folder, or, when the entry
   says `pinned: true`, that differs from what `init` would write now. The files of a folder entry (a preset) are
   copied once and not watched.
@@ -952,7 +959,7 @@ enforcement
   row covers, credited only to standalone tests that name it and hold no `assert`; a method `pass-through` finds; a
   class or function `holds` finds where its part does not hold that kind, and a class `immutable` finds mutable; a
   file `dead-code`'s `untested` finds no test of its tier reaches, a name its `tests_only` finds only the tests use,
-  and an entry of `guards.dead-code.known` that no longer holds; and a finding of a check of the profile's own
+  and an entry of `guards.dead-code.known` or `guards.dead-code.entry_points` that no longer holds; and a finding of a check of the profile's own
   whose `mode` is `list`. None of them changes the exit code of a plain `check`; each fails `--strict`, which the
   guard test runs. A weak check that has a fix shows it on an indented `fix:` line under its own.
 - `approximate`: each key the profile sets whose check reads a fact the language's reader supplies only partly, as

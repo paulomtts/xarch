@@ -74,7 +74,8 @@ class Enforcement:
     project (one that read none passes for want of anything to check, and fails `--strict`); unplaced, each part
     the profile redefines without the litmus the bundled profile it is compared with gives it, as said; and known, the
     public names only the tests use that the profile accepts (guards.dead-code.known), which the tests-only check
-    then does not list; and translated, the pairs of classes no-twins accepts as translations
+    then does not list; and entry_points, the public names the profile says something outside the app calls
+    (guards.dead-code.entry_points), which it does not list either; and translated, the pairs of classes no-twins accepts as translations
     (guards.no-twins.translated), which it then does not report; and accepted, the imports a part's imports.accepted
     accepts, which may-import then does not report; and excused, the findings the profile's other entries accept
     (checks.<id>.accepted, structure.accepted, tiers.<tier>.accepted, counterparts.<id>.accepted), which are then not
@@ -97,6 +98,7 @@ class Enforcement:
     checks: tuple[tuple[str, int], ...] = ()
     unplaced: tuple[str, ...] = ()
     known: tuple[KnownName, ...] = ()
+    entry_points: tuple[KnownName, ...] = ()
     translated: tuple[Translation, ...] = ()
     accepted: tuple[AcceptedEdge, ...] = ()
     excused: tuple[Excused, ...] = ()
@@ -114,10 +116,12 @@ class Twins:
 
 @dataclass(frozen=True)
 class Accepting:
-    """What the tests-only check lists once the public names the profile accepts as only the tests' are taken out:
-    the findings still listed, each entry that no longer holds among them, and the names accepted."""
+    """What the tests-only check lists once the public names the profile accepts are taken out: the findings still
+    listed, each entry that no longer holds among them, the names accepted as only the tests' (known), and those
+    accepted as called from outside the app (entry_points)."""
     listed: tuple[Violation | Weak, ...]
     known: tuple[KnownName, ...]
+    entry_points: tuple[KnownName, ...] = ()
 
 
 @dataclass(frozen=True)

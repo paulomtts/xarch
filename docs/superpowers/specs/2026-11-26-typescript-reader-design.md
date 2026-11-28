@@ -734,7 +734,10 @@ written down which.
     shape), and each of these is either not exported or referred to by what its own file exports, as are every one of
     the interfaces and object types above, so `tests_only` lists only `strayBraceAfterBlockOpener` and `deactivate`.
   - `deactivate` is called by VS Code, so a `known:` entry cannot accept it (known needs a test to name it). It stays
-    weak. *Corrected during implementation:* `activate` is no dead code: `vscode/python-env.ts` and
+    weak. *Corrected during implementation:* a profile may now declare it under `guards.dead-code.entry_points`
+    (`[extension.ts:deactivate]`), a public name something outside the app calls, which needs no test and is named in
+    the enforcement section instead; the corpus profile (6.2) keeps the design's profile and does not declare it, so
+    the corpus still records `deactivate` as weak. *Corrected during implementation:* `activate` is no dead code: `vscode/python-env.ts` and
     `vscode/virtual-documents.ts` name it as a property (`extension.activate()`).
 - **Enforcement section:**
   - `dynamic`: `test/grammar/tokenize.ts:7`.

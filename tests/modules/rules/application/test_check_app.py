@@ -280,6 +280,15 @@ def test_a_public_name_the_profile_accepts_as_only_the_tests_is_named_in_the_enf
         known=(KnownName("pkg/kernel/rules.py", 3, "Rule"),))
 
 
+def test_a_public_name_the_profile_says_something_outside_the_app_calls_is_named_in_the_enforcement_with_no_test():
+    rules = SourceFile("pkg/kernel/rules.py", ("kernel", "rules.py"), (), functions=(Function(9, "decide"),))
+    entering = replace(entered("cli"), dead_code=True, tests_only=True, tests_only_entry_points=("kernel/rules.py:decide",))
+    tree = FakeSourceTree(ROOT, {"kernel/rules.py": rules})
+    result = controller(tree, FakeProfiles({"cli": entering})).check_app(CheckApp(ROOT, "cli", ROOT.parent))
+    assert isinstance(result, AppChecked)
+    assert result.enforcement == EnforcementView(entry_points=(KnownName("pkg/kernel/rules.py", 9, "decide"),))
+
+
 def test_the_tests_are_read_with_the_framework_s_forms_and_globals_and_the_app_with_none():
     forms = (DeclaredForm(function="test_*"),)
     framed = replace(entered("cli"), framework=Framework(("test_*.py",), forms, globals=(("it",),)))

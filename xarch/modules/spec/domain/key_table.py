@@ -243,6 +243,7 @@ _KEYS: tuple[Key, ...] = (
     Key(DEAD_CODE, "untested", rules=("dead-code",)),
     Key(DEAD_CODE, "tests_only", rules=("dead-code",)),
     Key(DEAD_CODE, "known", rules=("dead-code",)),
+    Key(DEAD_CODE, "entry_points", rules=("dead-code",)),
 
     Key(PASS_THROUGH, "parts", True, rules=("pass-through",)),
 
@@ -341,6 +342,7 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "guards.dead-code.tests_only": ("class", "class.exception", "function", "function.top_level", "named", "public"),
     "guards.dead-code.known": ("class", "class.exception", "function", "function.named", "constant", "named", *_IMPORTS,
                                "public"),
+    "guards.dead-code.entry_points": ("class", "class.exception", "function", "function.top_level", "named", "public"),
     "guards.pass-through": ("function", "function.forwards"),
     "guards.no-callbacks": ("callback",),
     "guards.private-imports": (*_IMPORTS, "public"),

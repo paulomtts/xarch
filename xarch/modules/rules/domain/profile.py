@@ -75,7 +75,8 @@ class Profile:
     translate one of a pair into the other, which is then no twin; dead_code switches the unused ports and fakes
     check on; pass_through lists the parts whose methods that only forward are listed (empty: off). untested lists,
     with dead_code, the files of a tiered part no test of its tier reaches; tests_only, with dead_code, the public names
-    of the app no other file of the app names, but those tests_only_known accepts, each `<file below the app>:<name>`.
+    of the app no other file of the app names, but those tests_only_known accepts as only the tests' and those
+    tests_only_entry_points accepts as called from outside the app, each `<file below the app>:<name>`.
     holds says, by part, the kinds its files may define at the top level
     (of "classes", "functions", "records" and "exceptions", in that order; a part it does not name may define every
     kind); holds_immutable, by part, the kinds ("classes", "records") every class of which held to the kind, but an exception,
@@ -125,6 +126,7 @@ class Profile:
     untested: bool = False
     tests_only: bool = False
     tests_only_known: tuple[str, ...] = ()
+    tests_only_entry_points: tuple[str, ...] = ()
     holds: dict[str, tuple[str, ...]] = field(default_factory=dict)
     holds_immutable: dict[str, tuple[str, ...]] = field(default_factory=dict)
     imports_types_only: dict[str, tuple[Target, ...]] = field(default_factory=dict)

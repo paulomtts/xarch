@@ -209,6 +209,16 @@ def test_a_public_name_the_profile_accepts_as_only_the_tests_has_a_line_of_its_o
                                                 {"file": "app/rules.py", "line": 3, "name": "Rule"}]
 
 
+def test_a_public_name_the_profile_says_something_outside_the_app_calls_has_a_line_of_its_own_and_a_json_item():
+    state = EnforcementView(known=(KnownName("app/rules.py", 3, "Rule"),),
+                            entry_points=(KnownName("app/extension.py", 43, "deactivate"),))
+    assert lines(state=state)[-1] == (
+        "  entry_points: app/extension.py:43: deactivate is public and no other file of the app names it: something "
+        "outside the app calls it, which the profile declares (guards.dead-code.entry_points)")
+    document = json.loads(json_document("web", Origin("web"), AppChecked((), state, {}, True), False))
+    assert document["enforcement"]["entry_points"] == [{"file": "app/extension.py", "line": 43, "name": "deactivate"}]
+
+
 def test_a_guard_switched_on_by_a_key_of_a_part_is_named_with_that_key_where_it_is_left_off():
     origin = Origin("mine.yaml", False, None, ("package-only", "no-comments"), ())
     state = EnforcementView(strict=(FindingView("guards_off", "package-only"), FindingView("guards_off", "no-comments")))

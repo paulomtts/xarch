@@ -80,7 +80,8 @@ def walked(document: dict, keys: tuple[Key, ...] = NESTED) -> list[str]:
 def everywhere() -> tuple[dict, dict]:
     """A profile setting keys that need facts in every scope, its testing written as the name of a preset, and the
     presets."""
-    document = covered(guards={"dead-code": {"untested": True, "tests_only": True, "known": ["shared/wiring.py:build"]},
+    document = covered(guards={"dead-code": {"untested": True, "tests_only": True, "known": ["shared/wiring.py:build"],
+                                             "entry_points": ["shared/hooks.py:stop"]},
                                "no-comments": {}, "no-twins": {"translated": ["api"]}},
                        reserved={"json": "only io"})
     part_of(document, "service")["holds"] = {"classes": {}}
@@ -152,7 +153,8 @@ def test_the_keys_a_profile_sets_are_found_in_every_scope_and_through_a_testing_
                   ("guards.no-twins.translated", "guards.no-twins.translated"), ("guards.dead-code", "guards.dead-code"),
                   ("guards.dead-code.untested", "guards.dead-code.untested"),
                   ("guards.dead-code.tests_only", "guards.dead-code.tests_only"),
-                  ("guards.dead-code.known", "guards.dead-code.known")]
+                  ("guards.dead-code.known", "guards.dead-code.known"),
+                  ("guards.dead-code.entry_points", "guards.dead-code.entry_points")]
     needs = {key.address: key.needs for key in KEYS}
     assert found == [Shortfall(address, fact, "partly") for address, key in configured for fact in needs[key]]
 
@@ -430,7 +432,8 @@ def test_a_shared_part_is_refused_under_a_language_whose_reader_does_not_say_whi
     said = replace(UNSAID, checked=replace(UNSAID.checked, supplies=PYTHON.checked.supplies))
     assert parsed(document, languages={"unsaid": said}).approximate == ()
     assert sorted(key.address for key in KEYS if "public" in key.needs) == [
-        "guards.dead-code.known", "guards.dead-code.tests_only", "guards.no-twins", "guards.no-twins.min_renamed",
+        "guards.dead-code.entry_points", "guards.dead-code.known", "guards.dead-code.tests_only", "guards.no-twins",
+        "guards.no-twins.min_renamed",
         "guards.no-twins.translated", "guards.private-imports", "parts.<part>.holds", "parts.<part>.holds.classes",
         "parts.<part>.holds.classes.names", "parts.<part>.holds.exceptions.names", "parts.<part>.holds.functions",
         "parts.<part>.holds.functions.names", "parts.<part>.holds.records.names", "parts.<part>.shared"]
@@ -475,7 +478,7 @@ def test_a_part_of_functions_is_refused_under_a_language_whose_reader_does_not_s
     said = replace(UNTOPPED, checked=replace(UNTOPPED.checked, supplies=PYTHON.checked.supplies))
     assert parsed(document, languages={"untopped": said}).approximate == ()
     assert sorted(key.address for key in KEYS if "function.top_level" in key.needs) == [
-        "guards.dead-code.tests_only", "parts.<part>.holds", "parts.<part>.holds.functions",
+        "guards.dead-code.entry_points", "guards.dead-code.tests_only", "parts.<part>.holds", "parts.<part>.holds.functions",
         "parts.<part>.holds.functions.names", "parts.<part>.holds.records"]
 
 

@@ -790,7 +790,8 @@ def test_no_callbacks_takes_the_parts_it_reads_in_the_order_written():
     pytest.param({"no-duplicates": {"min_statements": True}},
                  ["layered.yaml: guards.no-duplicates.min_statements: must be a whole number of statements, at least "
                   "1, such as 4"], id="no-duplicates, a boolean"),
-    pytest.param({"dead-code": {"x": 1}}, ["layered.yaml: guards.dead-code: unknown key 'x': use known, tests_only, untested"],
+    pytest.param({"dead-code": {"x": 1}},
+                 ["layered.yaml: guards.dead-code: unknown key 'x': use entry_points, known, tests_only, untested"],
                  id="dead-code, a parameter"),
     pytest.param({"pass-through": {}}, ["layered.yaml: guards.pass-through: missing `parts`"],
                  id="pass-through, no parts"),

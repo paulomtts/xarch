@@ -33,7 +33,8 @@ entry no longer `pinned`; a name the bundled profile `reserved` holds that the c
 profile gives a `litmus` that the custom one redefines without one, or without any entry of it (one text is kept
 by any litmus, a list by a litmus holding an entry of one of its labels, one text being the entry labelled 1, the
 question as written or reworded, as one text may be reworded); a public name `guards.dead-code.known` accepts as
-only the tests' that the bundled profile's does not; a part `guards.no-twins.translated` lists that the bundled
+only the tests' that the bundled profile's does not; a public name `guards.dead-code.entry_points` says something
+outside the app calls that the bundled profile's does not; a part `guards.no-twins.translated` lists that the bundled
 profile's does not; a path `review.never` holds back, or a text `review.mask` hides, in the bundled profile that the
 custom one does not write (each compared as written: it sends more); a part whose line under `evals.placement.lines`
 is below the one the bundled profile gives it (written, else LINE: it flags less); an `evals.placement.yes_line`
@@ -88,7 +89,7 @@ HELD = ("holds.classes.names", "holds.classes.immutable", "holds.classes.built_b
 LOOSER = ("imports.may", "imports.may.types_only", "imports.libraries", "uses.never", "imports.must", "untested",
           "optional", "imports.accepted", LITMUS, "holds", *HELD, "shared", "imports.types_only", "imports.also", "uses.apply_never",
           "tiers.imports.must", "plain_tables", "testing.skips", "testing.beside", "testing.shared", "fakes.tiers",
-          "files.pinned", "reserved", "known", "checks.accepted", "structure.accepted", "tiers.accepted",
+          "files.pinned", "reserved", "known", "entry_points", "checks.accepted", "structure.accepted", "tiers.accepted",
           "counterparts", "counterparts.accepted",
           "cycles.accepted", "cycles.left_out", "translated", "review.never", "review.mask", "evals.placement.lines",
           "evals.placement.yes_line")
@@ -363,6 +364,8 @@ def _looser(custom: Architecture, base: Architecture) -> list[Looser]:
     found += [("reserved", "", name) for name in base.reserved if name not in custom.reserved]
     accepted = _known(base)
     found += [("known", "", entry) for entry in _known(custom) if entry not in accepted]
+    called = _entry_points(base)
+    found += [("entry_points", "", entry) for entry in _entry_points(custom) if entry not in called]
     held = {entry.path for entry in base.structure_accepted}
     found += [("structure.accepted", "", "/".join(entry.path)) for entry in custom.structure_accepted
               if entry.path not in held]
@@ -449,6 +452,11 @@ def _added(key: str, holder: str, before: tuple[str, ...], now: tuple[str, ...],
 def _known(architecture: Architecture) -> tuple[str, ...]:
     """The public names the architecture accepts as only the tests' (guards.dead-code.known)."""
     return next((guard.known for guard in architecture.guards if isinstance(guard, DeadCode)), ())
+
+
+def _entry_points(architecture: Architecture) -> tuple[str, ...]:
+    """The public names the architecture says something outside the app calls (guards.dead-code.entry_points)."""
+    return next((guard.entry_points for guard in architecture.guards if isinstance(guard, DeadCode)), ())
 
 
 def _translators(architecture: Architecture) -> tuple[str, ...]:
@@ -660,6 +668,9 @@ def _sentence(key: str, part: str, what: str = "") -> str:
             return f"the check {check} accepts the findings of {finding} (checks.{check}.accepted)"
         case "known":
             return f"the tests-only check accepts {what} as a name only the tests use (guards.dead-code.known)"
+        case "entry_points":
+            return (f"the tests-only check accepts {what} as a name something outside the app calls "
+                    "(guards.dead-code.entry_points)")
         case "translated":
             return f"no-twins accepts each pair of classes a function of {part} translates (guards.no-twins.translated)"
         case "reserved":

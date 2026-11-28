@@ -1465,7 +1465,8 @@ keys:
   guards.dead-code:
     meaning: no %interface% nothing names, no fake no test uses
     accepts: >-
-      {untested: true|false, tests_only: true|false, known: [<file>:<name>, ...]}: every port (a %interface% in a part
+      {untested: true|false, tests_only: true|false, known: [<file>:<name>, ...], entry_points: [<file>:<name>, ...]}:
+      every port (a %interface% in a part
       `fakes.for` names) is named by another file of the app, in code or an annotation, and every fake (a top-level
       class of the fakes folder whose name starts with `prefix`) is named by a test outside that folder or by a fake
       that is itself used. The port's own file, package files and the wiring (a part that may import `everything`) do
@@ -1474,7 +1475,8 @@ keys:
       (a parameter, a return type, a property of a public type) is used. With `untested: true`, every file of a part whose `tests` names
       a tier that no test of that tier reaches is also listed as `weak`, failing `check --strict` only (see
       guards.dead-code.untested); with `tests_only: true`, every public name only the tests use, but those `known`
-      accepts, which the enforcement section names instead (see guards.dead-code.tests_only and guards.dead-code.known)
+      accepts and those `entry_points` says something outside the app calls, which the enforcement section names
+      instead (see guards.dead-code.tests_only, guards.dead-code.known and guards.dead-code.entry_points)
     example: |
       <<two>>
       <<fakes>>
@@ -1633,6 +1635,20 @@ keys:
       <<fakes>>
       guards:
         dead-code: {tests_only: true, known: [documents/wiring%extension%:build_documents]}
+  guards.dead-code.entry_points:
+    meaning: the public names something outside the app calls, which the profile declares
+    accepts: >-
+      a list of `<file below the app>:<name>`, each a public class or top-level function that file defines which a
+      framework or a host that runs the app calls, and no other file of the app names: `tests_only` lists it no more,
+      though no test names it, and every `xarch check` names it in its enforcement section instead. An entry whose
+      file defines no such name, or whose name another file of the app names, is itself listed as `weak` and fails
+      `check --strict` only. A name is either only the tests' (`known`) or called from outside the app, never both.
+      Needs `tests_only: true`. `profile check` lists each entry the bundled profile does not as looser
+    example: |
+      <<two>>
+      <<fakes>>
+      guards:
+        dead-code: {tests_only: true, entry_points: [documents/wiring%extension%:shut_down]}
   guards.pass-through.parts:
     meaning: the parts whose forwarding methods are listed
     accepts: "[<part>, ...]"

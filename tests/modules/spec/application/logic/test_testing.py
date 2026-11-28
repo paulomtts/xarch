@@ -360,6 +360,17 @@ def test_dead_code_s_names_accepted_as_only_the_tests_are_said_by_their_entries(
                          "named in the enforcement section instead; an entry that no longer holds is listed.")
 
 
+def test_dead_code_s_names_called_from_outside_the_app_are_said_by_their_entries():
+    document = covered(guards={"dead-code": {"tests_only": True, "entry_points": ["extension.py:deactivate"]}},
+                       fakes=FAKES)
+    lines = fill("{{guards}}", parsed(document), "layered.md", file_types=FILE_TYPES).splitlines()
+    line = next(line for line in lines if "dead-code" in line)
+    assert line.endswith("is listed in the enforcement section, and fails `check --strict` only. "
+                         "`extension.py:deactivate` is accepted as called from outside the app "
+                         "(`guards.dead-code.entry_points`), with no test, and named in the enforcement section "
+                         "instead; an entry that no longer holds is listed.")
+
+
 BRACED = {"python": PYTHON, "brace": BRACE}
 
 

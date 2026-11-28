@@ -36,6 +36,13 @@ All notable changes to this project are written here. The format follows
   without naming it. A reference from the type itself, or from a ring of interfaces and object types that refer only to
   each other, does not count. Left out it is false, and Python's reader marks no class surfaced, so no Python finding
   changes.
+- `guards.dead-code.entry_points: [<file>:<name>, ...]`, the public names something outside the app calls (a
+  framework or a host that runs it, such as an editor calling an extension's `deactivate`), which `tests_only` no
+  longer lists though no test names them; every `xarch check` names each in its enforcement section
+  (`entry_points:`, and `entry_points` in the JSON document), `profile check` lists an entry the compared profile does
+  not hold as looser, and an entry whose file defines no such public class or top-level function, or whose name
+  another file of the app names, is listed as `weak`. It needs `tests_only: true`, and a name may not be in it and in
+  `known` both. What `known` means is unchanged.
 - A key that reads a keyword argument (`title`, `body` or a row `id` by `keyword`, a mock spec by `keyword`) needs
   `call.keywords`, and is refused at that entry under a language whose reader does not supply it, such as TypeScript;
   Python supplies it, so no Python profile changes. `profile explain testing.preset` names in its example a preset

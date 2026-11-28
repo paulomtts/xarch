@@ -109,3 +109,62 @@ def test_under_a_language_with_no_private_prefix_an_entry_is_held_to_what_the_re
                       functions=(Function(3, "test_rule", named=frozenset({"Rule"})),), language=BRACE)
     checked = profile(dead_code=True, tests_only=True, tests_only_known=(f"{BRACED}:Rule",), language=BRACE)
     assert accepting([defined], checked, "app", [tested]) == then
+
+
+ENTRY = "guards.dead-code.entry_points"
+
+
+def no_longer_called(path: str, name: str, line: int) -> Weak:
+    """An entry point whose name another file of the app names."""
+    return Weak("dead-code", f"app/{path}", line, f"{name} is listed by {ENTRY} as called from outside the app, but "
+                                                 f"another file of the app names it ({ENTRY})",
+                f"drop {path}:{name} from {ENTRY}: the app calls it")
+
+
+def no_entry(path: str, name: str) -> Weak:
+    """An entry point whose file defines no public class or top-level function of its name."""
+    return Weak("dead-code", f"app/{path}", 0, f"{path} defines no public class or top-level function {name}, which "
+                                               f"{ENTRY} lists ({ENTRY})",
+                f"drop {path}:{name} from {ENTRY}, or name the file and the name as they are now")
+
+
+@pytest.mark.parametrize("app, entries, tests, then", [
+    pytest.param([DEFINED], (f"{LOGIC}:decide",), [],
+                 Accepting((listed("Rule", 3),), (), (KnownName(f"app/{LOGIC}", 9, "decide"),)),
+                 id="a name something outside the app calls is accepted though no test names it"),
+    pytest.param([DEFINED], (f"{LOGIC}:decide",), [TESTED],
+                 Accepting((listed("Rule", 3),), (), (KnownName(f"app/{LOGIC}", 9, "decide"),)),
+                 id="and though a test names it"),
+    pytest.param([DEFINED], (f"{LOGIC}:Rule", f"{LOGIC}:decide"), [],
+                 Accepting((), (), (KnownName(f"app/{LOGIC}", 3, "Rule"), KnownName(f"app/{LOGIC}", 9, "decide"))),
+                 id="a class too, each in the order of the entries"),
+    pytest.param([DEFINED], (f"{LOGIC}:gone",), [],
+                 Accepting((listed("Rule", 3), listed("decide", 9), no_entry(LOGIC, "gone")), ()),
+                 id="an entry whose file defines no such name is listed after what the check lists"),
+    pytest.param([DEFINED], ("modules/docs/gone.py:decide",), [],
+                 Accepting((listed("Rule", 3), listed("decide", 9), no_entry("modules/docs/gone.py", "decide")), ()),
+                 id="an entry whose file the app does not hold is listed at that file"),
+    pytest.param([DEFINED], (f"{LOGIC}:_helper", f"{LOGIC}:Refused", f"{LOGIC}:run"), [],
+                 Accepting((listed("Rule", 3), listed("decide", 9), no_entry(LOGIC, "_helper"),
+                            no_entry(LOGIC, "Refused"), no_entry(LOGIC, "run")), ()),
+                 id="a private name, an exception and a method are none of what the check reads"),
+    pytest.param([DEFINED, USER], (f"{LOGIC}:decide",), [],
+                 Accepting((listed("Rule", 3), no_longer_called(LOGIC, "decide", 9)), ()),
+                 id="an entry whose name another file of the app names is listed at the name"),
+])
+def test_the_names_a_profile_says_something_outside_the_app_calls_are_taken_out_with_no_test_and_stale_ones_listed(
+        app, entries, tests, then):
+    checked = profile(dead_code=True, tests_only=True, tests_only_entry_points=entries)
+    assert accepting(app, checked, "app", tests) == then
+
+
+def test_known_and_entry_points_each_accept_their_own_names_side_by_side():
+    checked = profile(dead_code=True, tests_only=True, tests_only_known=(f"{LOGIC}:Rule",),
+                      tests_only_entry_points=(f"{LOGIC}:decide",))
+    assert accepting([DEFINED], checked, "app", [TESTED]) == Accepting(
+        (), (KnownName(f"app/{LOGIC}", 3, "Rule"),), (KnownName(f"app/{LOGIC}", 9, "decide"),))
+
+
+def test_with_the_tests_only_check_off_no_entry_point_is_listed_or_accepted():
+    assert accepting([DEFINED], profile(dead_code=True, tests_only_entry_points=(f"{LOGIC}:decide",)), "app") == \
+        Accepting((), ())

@@ -120,6 +120,7 @@ def _guards_view(guards: tuple[Guard, ...]) -> GuardsView:
         untested=any(isinstance(g, DeadCode) and g.untested for g in guards),
         tests_only=any(isinstance(g, DeadCode) and g.tests_only for g in guards),
         tests_only_known=next((g.known for g in guards if isinstance(g, DeadCode)), ()),
+        tests_only_entry_points=next((g.entry_points for g in guards if isinstance(g, DeadCode)), ()),
         pass_through=next((g.parts for g in guards if isinstance(g, PassThrough)), ()),
         no_callbacks=next((g.parts for g in guards if isinstance(g, NoCallbacks)), ()),
         private_imports=any(isinstance(g, PrivateImports) for g in guards))

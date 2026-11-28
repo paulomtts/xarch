@@ -175,6 +175,17 @@ def test_a_public_name_accepted_as_only_the_tests_that_the_base_does_not_accept_
     assert loosened(parsed(dead("shared/text.py:clean")), parsed(dead("shared/text.py:clean", "shared/wiring.py:build"))) == ()
 
 
+def test_a_public_name_declared_called_from_outside_the_app_that_the_base_does_not_declare_is_looser():
+    def dead(*entries: str) -> dict:
+        return covered(guards={"dead-code": {"tests_only": True, "entry_points": list(entries)}},
+                       fakes={"folder": "fakes", "for": ["store"]})
+    assert loosened(parsed(dead("shared/hooks.py:start", "shared/hooks.py:stop")), parsed(dead("shared/hooks.py:start"))) == (
+        Loosened("entry_points", "", "shared/hooks.py:stop",
+                 "the tests-only check accepts shared/hooks.py:stop as a name something outside the app calls "
+                 "(guards.dead-code.entry_points)"),)
+    assert loosened(parsed(dead("shared/hooks.py:start")), parsed(dead("shared/hooks.py:start", "shared/hooks.py:stop"))) == ()
+
+
 def test_a_part_whose_translations_no_twins_accepts_that_the_base_does_not_list_is_looser():
     def translated(*parts: str) -> dict:
         return covered(guards={"no-twins": {"translated": list(parts)}})
@@ -224,6 +235,8 @@ def test_every_key_a_profile_is_looser_under_has_a_sentence_of_its_own():
         (parsed(layered()), parsed(litmus)),
         (parsed(layered()), parsed(layered(reserved={"ast": "the reader's"}))),
         (parsed(covered(guards={"dead-code": {"tests_only": True, "known": ["shared/wiring.py:build"]}},
+                        fakes={"folder": "fakes", "for": ["store"]})), parsed(covered())),
+        (parsed(covered(guards={"dead-code": {"tests_only": True, "entry_points": ["shared/hooks.py:stop"]}},
                         fakes={"folder": "fakes", "for": ["store"]})), parsed(covered())),
         (parsed(covered(guards={"no-twins": {"translated": ["api"]}})), parsed(covered())),
         (parsed(layered()), parsed(layered(review={"never": ["src/drafts"], "mask": ["Northwind"]}))),

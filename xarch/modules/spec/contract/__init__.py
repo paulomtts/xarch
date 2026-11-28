@@ -139,7 +139,8 @@ class GuardsView:
     comments, stand-ins, the closed tree, the fewest statements of a duplicate, the fewest fields of a twin (and of a
     renamed copy and of a partial one, and the parts whose files translate a pair, which is then no twin), dead code
     (and with it the files no test of their tier reaches, the public names only the tests use, and those of them the
-    profile accepts, each `<file below the app>:<name>`), the parts whose forwarding methods are listed, the parts
+    profile accepts, and those something outside the app calls, each `<file below the app>:<name>`), the parts whose
+    forwarding methods are listed, the parts
     whose functions call none of their parameters annotated as callables, and private imports."""
     package_only: tuple[str, ...] = ()
     scenarios: ScenarioCoverage | None = None
@@ -155,6 +156,7 @@ class GuardsView:
     untested: bool = False
     tests_only: bool = False
     tests_only_known: tuple[str, ...] = ()
+    tests_only_entry_points: tuple[str, ...] = ()
     pass_through: tuple[str, ...] = ()
     no_callbacks: tuple[str, ...] = ()
     private_imports: bool = False
