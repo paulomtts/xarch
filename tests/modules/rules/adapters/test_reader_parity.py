@@ -34,13 +34,18 @@ INTERFACE = (InterfaceMark(("typing", "Protocol")), InterfaceMark(("typing_exten
 """The marks of an interface Python's data file gives, as spec hands them."""
 
 
+def first(files: dict[str, str]) -> tuple[str, str]:
+    """The root and the path below it of the first file of files, the one a row reads."""
+    root, path = next(iter(files)).split("/", 1)
+    return root, path
+
+
 def written(project: Path, files: dict[str, str]) -> tuple[str, str]:
-    """The root and the path below it of the first file of files, once each is written below project."""
+    """What first gives, once each file of files is written below project."""
     for name, content in files.items():
         (project / name).parent.mkdir(parents=True, exist_ok=True)
         (project / name).write_text(content, encoding="utf-8")
-    root, path = next(iter(files)).split("/", 1)
-    return root, path
+    return first(files)
 
 
 def read_python(project: Path, files: dict[str, str]) -> SourceFile:
@@ -51,7 +56,7 @@ def read_python(project: Path, files: dict[str, str]) -> SourceFile:
 
 
 def read_typescript(project: Path, files: dict[str, str]) -> SourceFile:
-    root, path = next(iter(files)).split("/", 1)
+    root, path = first(files)
     return read_ts(project, files, path, root)
 
 

@@ -43,6 +43,9 @@
 title: Python
 extensions: [.py]
 package_files: [__init__.py]
+# names_files: whether a name an import takes from a module names the file of that name below the module's folder when
+# there is one: `from m import n` imports the module m/n.py when it exists.
+names_files: true
 interface: [{base: typing.Protocol}, {base: typing_extensions.Protocol}]
 dynamic: [importlib.import_module, importlib.__import__, builtins.__import__]
 # dynamic_attributes: the callables that read a member of an object by a name worked out when the code runs; a call of

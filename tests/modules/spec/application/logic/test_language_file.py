@@ -43,7 +43,7 @@ STANDARD = "standard: must be interpreter, or a map of modules, reserved and bui
 LISTS = {"modules": [], "reserved": [], "builtins": []}
 """A standard that lists nothing, to which a test adds the lists it needs."""
 KEYS_USED = ("branching, branching_expressions, cache, call, comments, directives, dynamic, dynamic_attributes, encoding, extensions, "
-             "immutable, importing, interface, member, name, namespace, nothing, package, package_files, private, "
+             "immutable, importing, interface, member, name, names_files, namespace, nothing, package, package_files, private, "
              "shebang, special, standard, supplies, title, unannotated, worked, writing")
 """The keys of a data file, as the unknown-key text lists them."""
 COMMENTS = "comments: each form is {line: <marker>}, {block: [<open>, <close>]} or {doc: [<open>, <close>]}"
@@ -69,6 +69,29 @@ def test_a_language_is_read_from_the_document_of_its_preset_by_name():
 
 def test_the_marks_of_a_language_are_its_extensions_and_its_package_files():
     assert language_of("pascal", DOCUMENT).checked.marks == Marks((".pas",), ("unit.pas",))
+
+
+@pytest.mark.parametrize("given, names_files", [
+    pytest.param({}, True, id="left out: an imported name may name a file"),
+    pytest.param({"names_files": True}, True, id="true"),
+    pytest.param({"names_files": False}, False, id="false: an imported name never names a file"),
+])
+def test_whether_an_imported_name_may_name_a_file_is_read_from_the_document(given, names_files):
+    assert language_of("pascal", DOCUMENT | given).checked.names_files is names_files
+
+
+def test_names_files_that_is_not_true_or_false_is_refused():
+    assert refused(DOCUMENT | {"names_files": "no"}) == ["names_files: must be true or false"]
+
+
+@pytest.mark.parametrize("preset, names_files", [
+    pytest.param("python", True, id="python: from m import n may import m/n.py"),
+    pytest.param("typescript", False, id="typescript: an import's names are never files"),
+])
+def test_the_shipped_languages_say_whether_an_imported_name_may_name_a_file(preset, names_files):
+    document = yaml.safe_load(resources.files("xarch").joinpath("architectures", "presets", "language", f"{preset}.yaml")
+                              .read_text(encoding="utf-8"))
+    assert language_of(preset, document).checked.names_files is names_files
 
 
 def test_every_problem_of_a_document_is_listed_naming_the_preset():

@@ -59,6 +59,10 @@
 title: TypeScript
 extensions: [.ts, .tsx, .mts, .cts]
 package_files: [index.ts, index.tsx]
+# names_files: false, since an import names a file and the names it takes are ones that file binds, never files:
+# `import { y } from "./core/x.ts"` takes y from core/x.ts though core/x/y.ts exists, and `import { a } from "./core"`
+# takes a from core/index.ts though core/a.ts exists, as tsc reads them.
+names_files: false
 interface: [{keyword: interface}]
 dynamic: ["node:module#createRequire"]
 dynamic_attributes: ["globalThis#Reflect.get"]

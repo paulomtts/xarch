@@ -154,7 +154,9 @@ class CheckedLanguage:
     say, and an outside name is then its whole text); standard_modules are the top-level modules of its standard
     library, which the reader is handed to mark an import of one: spec fills them from the data file's lists or from the
     runtime (empty: no module is standard); name, how a profile names the language; predefined, the names it binds
-    without an import, which the reader is handed (spec fills both)."""
+    without an import, which the reader is handed (spec fills both); names_files, whether a name an import takes from
+    a module names the file of that name below the module's folder when there is one (false: an imported name is
+    always a name the module binds)."""
     title: str = ""
     extensions: tuple[str, ...] = ()
     package_files: tuple[str, ...] = ()
@@ -183,6 +185,7 @@ class CheckedLanguage:
     worked: Worked = Worked()
     name: str = ""
     predefined: frozenset[str] = frozenset()
+    names_files: bool = True
 
     @property
     def marks(self) -> Marks:

@@ -7,7 +7,7 @@ import pytest
 from tests.modules.rules.application.logic.checks import rules as violations
 from tests.modules.rules.builders import PROFILE, PYTHON, aliased, imp, source, steps
 from xarch.kernel.placement import Marks
-from xarch.modules.rules.application.logic.imports import dotted, targets
+from xarch.modules.rules.application.logic.imports import dotted, named_targets, targets
 from xarch.profile_values.placement import Target
 
 
@@ -49,7 +49,18 @@ PACKAGE = ("modules", "docs", "domain")
     pytest.param([imp(1, "", "x", up=4)], [], id="a relative import above the root is none"),
 ])
 def test_targets(imports, expected):
-    assert list(targets(imports, PACKAGE, KNOWN, "app")) == expected
+    assert list(targets(imports, PACKAGE, KNOWN, "app", names_files=True)) == expected
+
+
+@pytest.mark.parametrize("names_files, expected", [
+    pytest.param(True, [(1, ("kernel", "ids"), None), (1, ("kernel",), "other")],
+                 id="a language whose imported name may name a file: the known file, as a whole"),
+    pytest.param(False, [(1, ("kernel",), "ids"), (1, ("kernel",), "other")],
+                 id="a language whose imported name never names a file: each a name of the module it is taken from"),
+])
+def test_an_imported_name_names_a_file_only_when_the_language_says_it_may(names_files, expected):
+    found = named_targets([imp(1, "app.kernel", "ids", "other")], PACKAGE, KNOWN, "app", names_files=names_files)
+    assert list(found) == expected
 
 
 APP = [source(p) for p in ["kernel/ids.py", "modules/docs/domain/doc.py", "platform/sql.py"]]

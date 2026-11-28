@@ -105,7 +105,8 @@ def _edges(files: Iterable[SourceFile], profile: Profile, root: str) -> Graph:
         source = _node(profile.repeats, steps, files)
         if source is None:
             continue
-        for line, target in sorted(set(targets(file.imports, steps if is_package else steps[:-1], known, root))):
+        for line, target in sorted(set(targets(file.imports, steps if is_package else steps[:-1], known, root,
+                                               names_files=profile.language.names_files))):
             depends = _node(profile.repeats, target, files)
             if depends is not None and depends != source:
                 edges.setdefault(source, {}).setdefault(depends, []).append((file.name, line, ".".join((root, *target))))

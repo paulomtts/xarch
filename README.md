@@ -273,8 +273,10 @@ no call and reaches no import; nor does it bind the type parameters of `infer U`
 true of a language as a whole lives in a data file shipped beside the profiles, `xarch/architectures/presets/language/
 <name>.yaml`, the way `testing: pytest` resolves to `presets/testing/pytest.yaml`: the endings of a source file
 (`extensions`, a list; the first is the one messages print), the files that stand for a folder (`package_files`, a
-list, optional for a language where no file does), what marks an interface (`interface`, a list of marks, each a base,
-`{base: typing.Protocol}`, or a keyword a declaration carries, `{keyword: interface}`), the namespace of the builtins,
+list, optional for a language where no file does), whether a name an import takes may name a file (`names_files`,
+true when left out: Python's `from m import n` imports `m/n.py` when it exists; false for TypeScript), what marks an
+interface (`interface`, a list of marks, each a base, `{base: typing.Protocol}`, or a keyword a declaration carries,
+`{keyword: interface}`), the namespace of the builtins,
 the callables that import by a computed name (`dynamic`), those that read a member of an object by one
 (`dynamic_attributes`, Python's `getattr`), the folder of compiled files, and where the standard library's top-level modules, the reserved words
 and the builtins are known from (`standard`: `interpreter`, the Python running xarch, or three lists, `modules`,
@@ -327,10 +329,8 @@ cycle, a package that only its `exports` would find); and what is not read, `roo
 references, which change only a relative import that finds no file and is listed already. An outside package's own
 `exports` and `typesVersions` decide only which of its files an import reaches, and are not read. The `include`,
 `files` and `exclude` of a config are not read either: the nearest config governs every file below it. An edited
-settings file reads again, through the cache, every file it governs. A TypeScript import names a file, so
-`import { y } from './core/x.ts'` is read as the file `core/x/y.ts` when that file exists beside `core/x.ts`, as
-Python's `from core.x import y` is; so is `import { y } from './core'`, read as `core/y.ts` when the folder holds that
-file beside its `index.ts`.
+settings file reads again, through the cache, every file it governs. A TypeScript import names a file, and the names
+it takes are never read as files, where Python's `from core.x import y` can name the file `core/x/y.py`.
 
 The data file also says what its reader supplies, under `supplies`: each fact of the source a check reads (`import`,
 `class.fields`, `callback`, ...; `xarch/profile_values/capabilities.py` lists them), graded

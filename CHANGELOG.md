@@ -21,6 +21,9 @@ All notable changes to this project are written here. The format follows
   `imports.libraries` skips such an import, which names no package and is listed in the enforcement section instead.
   No reader of Python writes one that is not relative, so no Python finding changes.
 - `testing: node-test`, a preset for Node's own test runner.
+- A language's data file may say `names_files: false`, that a name an import takes is never a file of the module's
+  folder, as TypeScript's does: `import { a } from "./core"` takes a from `core/index.ts` though `core/a.ts` exists.
+  Left out it is true, as Python's `from m import n` imports `m/n.py`, so no Python finding changes.
 - A key that reads a keyword argument (`title`, `body` or a row `id` by `keyword`, a mock spec by `keyword`) needs
   `call.keywords`, and is refused at that entry under a language whose reader does not supply it, such as TypeScript;
   Python supplies it, so no Python profile changes. `profile explain testing.preset` names in its example a preset

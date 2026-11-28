@@ -1,9 +1,11 @@
 """Small TypeScript projects checked through the wired app: each rule fires on TypeScript as it does on Python (an
 import a part may not make, an outside package it does not list, a global it may never use, a test in no tier, a file
 of a part imported only as a package, a file in no part, an export only the tests name), a computed import is listed
-unresolved and breaks no libraries rule, a name imported from a file beside a folder of that name reads as that
-folder's file (spec B2, as the engine reads it today), as does a name imported from a folder's index file when the
-folder holds a file of that name, and `xarch where` answers for a .ts path."""
+unresolved and breaks no libraries rule, and `xarch where` answers for a .ts path. A name an import takes is never
+read as a file (spec B2, corrected: the language's data file says names_files: false): a name imported from a file
+beside a folder of that name is a name of that file (whose path the engine reads as the folder's, so the folder's
+part claims it), and one imported from a folder is a name of its index file,
+though the folder holds a file of that name."""
 from pathlib import Path
 
 from tests.bootstrap.project import app_check, write
@@ -51,6 +53,8 @@ PACKAGE_ONLY = PROFILE.replace("    uses: {never: ambient}\n", "    uses: {never
 INNER = PROFILE.replace("    uses: {never: ambient}\n",
                         "    uses: {never: ambient}\n    x/:\n      name: inner\n      role: the inner rules\n      tests: unit\n")
 DEAD_CODE = PROFILE + "  dead-code: {tests_only: true}\nfakes: {folder: fakes, for: [core]}\n"
+"""The profile with dead-code's tests-only check on; dead-code also reads the fakes (a port no other file names, a
+fake no test uses), so a profile that switches it on must say where they are, and this one names a folder of none."""
 
 
 def checked(tmp_path: Path, files: dict[str, str], profile: str = PROFILE) -> AppChecked:
@@ -116,18 +120,18 @@ def test_a_computed_import_is_unresolved_and_no_libraries_finding(tmp_path):
         [], [("src/core/a.ts", 2)])
 
 
-def test_a_name_imported_from_a_file_beside_a_folder_of_that_name_reads_as_that_folder_s_file(tmp_path):
+def test_a_name_imported_from_a_file_beside_a_folder_of_that_name_is_a_name_of_that_file_not_the_folder_s_file(tmp_path):
     files = {"src/core/x.ts": "export const y = 1;\n", "src/core/x/y.ts": "export const y = 2;\n",
              "src/vscode/a.ts": 'import { y } from "../core/x.ts";\n\nexport const b = y;\n'}
-    assert found(checked(tmp_path, files, INNER)) == [("src/vscode/a.ts", 1, "may-import")]
+    assert [str(v) for v in checked(tmp_path, files, INNER).violations] == [
+        "src/vscode/a.ts:1: vscode/ may not import inner/ (src.core.x)"]
 
 
-def test_a_name_imported_from_a_folder_reads_as_its_file_of_that_name_when_there_is_one(tmp_path):
+def test_a_name_imported_from_a_folder_is_a_name_of_its_index_file_though_the_folder_holds_a_file_of_that_name(tmp_path):
     files = {"src/core/index.ts": 'export { a } from "./a.ts";\n',
              "src/vscode/v.ts": 'import { a } from "../core";\n\nexport const v = a();\n',
              "test/core/a.test.ts": 'import { a } from "../../src/core/index.ts";\n'}
-    assert found(checked(tmp_path, files, PACKAGE_ONLY)) == [
-        ("src/vscode/v.ts", 1, "package-only"), ("test/core/a.test.ts", 1, "package-only")]
+    assert found(checked(tmp_path, files, PACKAGE_ONLY)) == []
 
 
 def test_where_answers_for_a_typescript_path(tmp_path, monkeypatch):

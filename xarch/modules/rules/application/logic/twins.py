@@ -143,8 +143,8 @@ def _translated(app: list[SourceFile], profile: Profile, root: str) -> Built:
         if where is None or where.part not in profile.no_twins_translated:
             continue
         built = [path for call in file.calls if call.func[:1] == (root,)
-                 if (path := _defined(call.func, files, root)) is not None]
-        reached = _reached(file, folder, files, root)
+                 if (path := _defined(call.func, files, root, profile.language.names_files)) is not None]
+        reached = _reached(file, folder, files, root, profile.language.names_files)
         for one in dict.fromkeys(built):
             for other in reached:
                 function = next((f for f in file.functions if {one[-1], other[-1]} <= f.named), None)
@@ -153,9 +153,10 @@ def _translated(app: list[SourceFile], profile: Profile, root: str) -> Built:
     return found
 
 
-def _defined(path: tuple[str, ...], files: Files, root: str) -> tuple[str, ...] | None:
+def _defined(path: tuple[str, ...], files: Files, root: str, names_files: bool) -> tuple[str, ...] | None:
     """The dotted path of the class a dotted name reaches: a class of the file it names, or what that file takes
-    under the name from another, as far as files pass it on; None when it reaches no class of the app."""
+    under the name from another, as far as files pass it on, an imported name read as a file only when the language
+    says it may be one (names_files); None when it reaches no class of the app."""
     seen: set[tuple[str, ...]] = set()
     while path not in seen:
         seen.add(path)
@@ -166,19 +167,20 @@ def _defined(path: tuple[str, ...], files: Files, root: str) -> tuple[str, ...] 
         name = path[-1]
         if any(cls.name == name for cls in file.classes):
             return path
-        taken = next(((root, *target, name) for _, target, imported in named_targets(file.imports, folder, files.keys(),
-                                                                                     root) if imported == name), None)
+        taken = next(((root, *target, name) for _, target, imported in named_targets(
+            file.imports, folder, files.keys(), root, names_files=names_files) if imported == name), None)
         if taken is None:
             return None
         path = taken
     return None
 
 
-def _reached(file: SourceFile, folder: tuple[str, ...], files: Files, root: str) -> list[tuple[str, ...]]:
+def _reached(file: SourceFile, folder: tuple[str, ...], files: Files, root: str,
+             names_files: bool) -> list[tuple[str, ...]]:
     """The dotted paths of the classes a file's imports reach: a name taken from a file, and every class a file taken
     as a whole defines or takes from another."""
     found: list[tuple[str, ...]] = []
-    for _, target, name in named_targets(file.imports, folder, files.keys(), root):
+    for _, target, name in named_targets(file.imports, folder, files.keys(), root, names_files=names_files):
         if name is not None:
             names: Iterable[str] = (name,)
         elif target in files:
@@ -186,7 +188,7 @@ def _reached(file: SourceFile, folder: tuple[str, ...], files: Files, root: str)
             names = (*(cls.name for cls in whole.classes), *(n for imp in whole.imports for n in imp.names or ()))
         else:
             names = ()
-        found += [path for n in names if (path := _defined((root, *target, n), files, root)) is not None]
+        found += [path for n in names if (path := _defined((root, *target, n), files, root, names_files)) is not None]
     return list(dict.fromkeys(found))
 
 

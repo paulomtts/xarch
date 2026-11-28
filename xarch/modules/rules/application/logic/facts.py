@@ -183,6 +183,7 @@ def _facts(kind: str, read: Read, profile: Profile, cache: Placements, defined: 
            facts: Facts) -> tuple[Fact, ...]:
     file, root = read.file, defined.root
     package = read.steps if read.package else read.steps[:-1]
+    names_files = profile.language.names_files
     if file.error is not None:
         unreadable = frozenset({"unreadable"} if file.error.unreadable else ())
         return (Fact("syntax-error", file.error.line, text=file.error.message, traits=unreadable),) \
@@ -240,27 +241,28 @@ def _facts(kind: str, read: Read, profile: Profile, cache: Placements, defined: 
                               traits=_TYPE_ONLY if i.type_only else frozenset())
                          for i in (file.imports if file.beside else tuple(i for i in file.imports if not i.relative))
                          for line, target in targets((i,), package if file.beside else (),
-                                                     facts.known | facts.beside, root)
+                                                     facts.known | facts.beside, root, names_files=names_files)
                          if target not in facts.beside)
         case "import-into-app":
             return tuple(Fact("import-into-app", line, name=name, target=target, at=_placed(profile, cache, target),
                               traits=_TYPE_ONLY if i.type_only else frozenset())
-                         for i in file.imports for line, target, name in named_targets((i,), package, facts.known, root))
+                         for i in file.imports
+                         for line, target, name in named_targets((i,), package, facts.known, root, names_files=names_files))
         case "import-to-definition" if read.in_tests:
             return tuple(Fact("import-to-definition", line, target=target, at=_placed(profile, cache, target),
                               traits=_TYPE_ONLY if i.type_only else frozenset())
                          for i in (file.imports if file.beside else tuple(i for i in file.imports if not i.relative))
                          for line, target in _defined(i, package if file.beside else (), facts.known | facts.beside,
-                                                      defined)
+                                                      defined, names_files)
                          if target not in facts.beside)
         case "import-to-definition":
             return tuple(Fact("import-to-definition", line, name=name, target=target,
                               at=_placed(profile, cache, target), traits=_TYPE_ONLY if i.type_only else frozenset())
                          for i in file.imports
-                         for line, target, name in _named_definitions(i, package, facts.known, defined))
+                         for line, target, name in _named_definitions(i, package, facts.known, defined, names_files))
         case "import-into-tests":
             return tuple(Fact("import-into-tests", line, target=target)
-                         for line, target in _into_tests(read, package, facts)) if read.in_tests else ()
+                         for line, target in _into_tests(read, package, facts, names_files)) if read.in_tests else ()
     raise ValueError(f"no kind of fact is named {kind!r}")
 
 
@@ -285,29 +287,31 @@ def _passed(app: Iterable[tuple[SourceFile, tuple[str, ...], bool]],
     return found
 
 
-def _named_definitions(i: Import, package: tuple[str, ...], known: frozenset[tuple[str, ...]],
-                       defined: Defined) -> Iterator[tuple[int, tuple[str, ...], str | None]]:
+def _named_definitions(i: Import, package: tuple[str, ...], known: frozenset[tuple[str, ...]], defined: Defined,
+                       names_files: bool) -> Iterator[tuple[int, tuple[str, ...], str | None]]:
     """What named_targets yields of the import, each name taken from a package file that passes it on followed to
-    where it is defined: through each package file that takes it in turn, each once, to the file it is then a file of,
-    or to the module that takes it by no import, with the name it has there."""
-    for line, target, name in named_targets((i,), package, known, defined.root):
+    where it is defined: through each package file that takes it in turn, each once, to the file it is then a file of
+    (when the language says an imported name may name a file, names_files), or to the module that takes it by no
+    import, with the name it has there."""
+    for line, target, name in named_targets((i,), package, known, defined.root, names_files=names_files):
         seen: set[tuple[tuple[str, ...], str]] = set()
         while name is not None and name in defined.passed.get(target, {}) and (target, name) not in seen:
             seen.add((target, name))
             target, name = defined.passed[target][name]
-            if target + (name,) in known:
+            if names_files and target + (name,) in known:
                 target, name = target + (name,), None
         yield line, target, name
 
 
-def _defined(i: Import, package: tuple[str, ...], known: frozenset[tuple[str, ...]],
-             defined: Defined) -> Iterator[tuple[int, tuple[str, ...]]]:
+def _defined(i: Import, package: tuple[str, ...], known: frozenset[tuple[str, ...]], defined: Defined,
+             names_files: bool) -> Iterator[tuple[int, tuple[str, ...]]]:
     """What _named_definitions yields, without the names."""
-    for line, target, _ in _named_definitions(i, package, known, defined):
+    for line, target, _ in _named_definitions(i, package, known, defined, names_files):
         yield line, target
 
 
-def _into_tests(read: Read, package: tuple[str, ...], facts: Facts) -> list[tuple[int, tuple[str, ...]]]:
+def _into_tests(read: Read, package: tuple[str, ...], facts: Facts,
+                names_files: bool) -> list[tuple[int, tuple[str, ...]]]:
     """What a test's imports reach of the test code: for a test below the tests root, what they reach below it, its
     relative imports read from its own package; for a test beside the code, what its absolute imports reach below the
     tests root (the fakes, which its tier may import only when it tests a part they stand in for, and any other test
@@ -316,9 +320,10 @@ def _into_tests(read: Read, package: tuple[str, ...], facts: Facts) -> list[tupl
     imports = read.file.imports
     beside = read.file.beside
     own = list(targets(tuple(i for i in imports if not i.relative) if beside else imports, () if beside else package,
-                       facts.known_tests, facts.tests_root))
+                       facts.known_tests, facts.tests_root, names_files=names_files))
     near = imports if beside else tuple(i for i in imports if not i.relative)
-    return [*own, *((line, target) for line, target in targets(near, package, facts.beside, facts.root)
+    return [*own, *((line, target) for line, target in targets(near, package, facts.beside, facts.root,
+                                                               names_files=names_files)
                     if target in facts.beside)]
 
 
