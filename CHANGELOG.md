@@ -22,9 +22,11 @@ All notable changes to this project are written here. The format follows
   Python's reader marks only a relative import it cannot follow as unresolved, so no Python finding changes.
 - The fact `names-mentioned` of a file of the app also holds each declaration of the app the file imports by a name
   its own file exports it under other than its own (TypeScript's `export default function a`, `export { a as b }`),
-  by its own name, followed through the files that pass it on, by name or with every name of a module (an
-  `export * from "./a"` barrel), so `dead-code.tests_only` no longer lists such a declaration; Python's reader writes
-  no such export, so no Python finding changes.
+  by its own name, followed through any file of the app that passes it on, an index file or not, by name or with
+  every name of a module (an `export * from "./a"` barrel, which the TypeScript reader marks as withholding
+  `default`, so a default export is not passed on through it, as tsc does not), so `dead-code.tests_only` no longer
+  lists such a declaration; `import-to-definition` still follows only package files, as before. Python's reader
+  writes no such export, so no Python finding changes.
 - `testing: node-test`, a preset for Node's own test runner.
 - A language's data file may say `names_files: false`, that a name an import takes is never a file of the module's
   folder, as TypeScript's does: `import { a } from "./core"` takes a from `core/index.ts` though `core/a.ts` exists.

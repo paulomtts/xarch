@@ -280,9 +280,45 @@ def test_a_file_names_a_declaration_it_imports_by_the_name_its_own_file_exports_
     assert [f.facts["names-mentioned"][0].names for f in files] == [frozenset(), frozenset({"one", "make"}), frozenset()]
 
 
-def star(line: int, module: str) -> Import:
-    """`export * from "./<module>"`, as a reader of a language that writes one hands it over."""
-    return Import(line, (module,), ("*",), True, 0, written=f"./{module}", every=True)
+def star(line: int, module: str, withheld: frozenset[str] = frozenset()) -> Import:
+    """`export * from "./<module>"`, as a reader of a language that writes one hands it over, withholding the names
+    given."""
+    return Import(line, (module,), ("*",), True, 0, written=f"./{module}", every=True, withheld=withheld)
+
+
+def relaying(path: str, *imports: Import) -> SourceFile:
+    """A file of the app at path that passes on what its imports take."""
+    return source(path, *imports, language=BRACE)
+
+
+@pytest.mark.parametrize("barrel, imported, mentioned", [
+    pytest.param(relaying("kernel/all.ts", star(1, "a")), "all.b", {"one", "make"},
+                 id="a file that is no package file passing every name on"),
+    pytest.param(relaying("kernel/all.ts", Import(1, ("a",), ("b",), True, 0, written="./a")), "all.b", {"one", "make"},
+                 id="a file that is no package file passing the name on by name"),
+    pytest.param(relaying("kernel/all.ts", Import(1, ("a",), ("b",), True, 0, written="./a", aliases=(("b", "c"),))),
+                 "all.c", {"one", "make"}, id="a file that is no package file passing the name on under another"),
+    pytest.param(relaying("kernel/index.ts", star(1, "a", frozenset({"b"}))), "b", {"one"},
+                 id="a name an import of every name withholds is not passed on"),
+    pytest.param(relaying("kernel/all.ts", star(1, "a", frozenset({"b"}))), "all.b", {"one"},
+                 id="nor by a file that is no package file"),
+])
+def test_a_file_names_a_declaration_it_imports_by_its_exported_name_through_any_file_that_passes_it_on(
+        barrel, imported, mentioned):
+    ids = source("kernel/a.ts", functions=(Function(1, "make"),), exported=(("b", "make"),), language=BRACE)
+    module, _, name = f"app.kernel.{imported}".rpartition(".")
+    user = source("modules/docs/domain/u.ts", imp(1, module, name, language=BRACE), named=frozenset({"one"}),
+                  language=BRACE)
+    files = facts_of([ids, barrel, user], [], replace(PROFILE, language=BRACE), "app").files
+    assert files[-1].facts["names-mentioned"][0].names == frozenset(mentioned)
+
+
+def test_an_import_to_definition_stops_at_a_file_that_is_no_package_file_as_it_did():
+    ids = source("kernel/a.ts", functions=(Function(1, "make"),), exported=(("b", "make"),), language=BRACE)
+    barrel = relaying("kernel/all.ts", Import(1, ("a",), ("b",), True, 0, written="./a"))
+    user = source("modules/docs/domain/u.ts", imp(1, "app.kernel.all", "b", language=BRACE), language=BRACE)
+    files = facts_of([ids, barrel, user], [], replace(PROFILE, language=BRACE), "app").files
+    assert [(f.target, f.name) for f in files[-1].facts["import-to-definition"]] == [(("kernel", "all"), "b")]
 
 
 @pytest.mark.parametrize("defining, barrels", [

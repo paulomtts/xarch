@@ -14,7 +14,8 @@ turns its language's imports and names into such paths, and a fact into the app 
     names-mentioned     every name the file mentions, annotations included, by its last step alone; for a file of the
                         app, also each declaration of the app it imports by the name the declaration's own file
                         exports it under, when that is not its own (a reader's exported), by its own name, followed
-                        through the package files that pass it on, by name or with every name of a module
+                        through any file of the app that passes it on, a package file or not, by name or with every
+                        name of a module but those that import withholds
     import              each import as written: the module it names (path), relative, standard, type-only
     imported-name       each name an import takes, path the module and the name (the module alone for an import of
                         a whole module), the name it takes (None for a whole module); its traits are the import's,
@@ -130,7 +131,7 @@ def facts_of(app: Iterable[SourceFile], tests: Iterable[SourceFile], profile: Pr
                               *((f, steps, root if f.beside else tests_root) for f, steps, _ in tests
                                 if f.error is None)]),
                       _passed(app, root), {steps: dict(f.exported) for f, steps in parsed if f.exported},
-                      _every(app, root))
+                      _every(app, root), _passed(app, root, any_file=True))
     covered = {s.part: tier.name for tier in reversed(profile.tiers) for s in tier.subject}
     placed = [_covered(Read(file, steps, package, False, _placed(profile, cache, steps)), covered)
               for file, steps, package in app]
@@ -273,21 +274,22 @@ def _facts(kind: str, read: Read, profile: Profile, cache: Placements, defined: 
     raise ValueError(f"no kind of fact is named {kind!r}")
 
 
-def _passed(app: Iterable[tuple[SourceFile, tuple[str, ...], bool]],
-            root: str) -> dict[tuple[str, ...], dict[str, tuple[tuple[str, ...], str]]]:
-    """The names each package file of the app passes on, by its steps below the root: each name a from-import of the
-    app it makes binds (under the name it takes, or another), with the module below the root it takes it from and the
-    name it takes there; an import of every name a module makes public passes on nothing this reads."""
+def _passed(app: Iterable[tuple[SourceFile, tuple[str, ...], bool]], root: str,
+            any_file: bool = False) -> dict[tuple[str, ...], dict[str, tuple[tuple[str, ...], str]]]:
+    """The names each package file of the app (any_file: each file of the app) passes on, by its steps below the root:
+    each name a from-import of the app it makes binds (under the name it takes, or another), with the module below the
+    root it takes it from and the name it takes there; an import of every name a module makes public passes on nothing
+    this reads."""
     found: dict[tuple[str, ...], dict[str, tuple[tuple[str, ...], str]]] = {}
     for file, steps, package in app:
-        if not package or file.error is not None:
+        if not (package or any_file) or file.error is not None:
             continue
         passed: dict[str, tuple[tuple[str, ...], str]] = {}
         for i in file.imports:
             if i.names is None or i.every:
                 continue
             bound = dict(i.aliases)
-            for base, name in imported_names(i, steps, root):
+            for base, name in imported_names(i, steps if package else steps[:-1], root):
                 if name is not None:
                     passed.setdefault(bound.get(name, name), (base, name))
         found[steps] = passed
@@ -295,13 +297,15 @@ def _passed(app: Iterable[tuple[SourceFile, tuple[str, ...], bool]],
 
 
 def _every(app: Iterable[tuple[SourceFile, tuple[str, ...], bool]],
-           root: str) -> dict[tuple[str, ...], tuple[tuple[str, ...], ...]]:
-    """The modules below the root each package file of the app passes every name of on, by its steps below the root:
-    each module an import of every name a module makes public takes, in order."""
-    found: dict[tuple[str, ...], tuple[tuple[str, ...], ...]] = {}
+           root: str) -> dict[tuple[str, ...], tuple[tuple[tuple[str, ...], frozenset[str]], ...]]:
+    """The modules below the root each file of the app passes every name of on, by its steps below the root: each
+    module an import of every name a module makes public takes, in order, with the names that import withholds,
+    which it does not pass on."""
+    found: dict[tuple[str, ...], tuple[tuple[tuple[str, ...], frozenset[str]], ...]] = {}
     for file, steps, package in app:
-        if package and file.error is None:
-            modules = tuple(base for i in file.imports if i.every for base, _ in imported_names(i, steps, root))
+        if file.error is None:
+            modules = tuple((base, i.withheld) for i in file.imports if i.every
+                            for base, _ in imported_names(i, steps if package else steps[:-1], root))
             if modules:
                 found[steps] = modules
     return found
@@ -333,10 +337,11 @@ def _passed_on(target: tuple[str, ...], name: str | None, known: frozenset[tuple
 def _exported(file: SourceFile, package: tuple[str, ...], known: frozenset[tuple[str, ...]], defined: Defined,
               names_files: bool) -> frozenset[str]:
     """The declarations of the app a file imports by the name their own file exports them under, by their own name:
-    each name an import takes, followed where it is defined, through the package files that pass every name of a
-    module on too, that its file exports a declaration under."""
+    each name an import takes, followed through any file of the app that passes it on (see _exported_as), that its
+    file exports a declaration under."""
     found = (_exported_as(target, name, known, defined, names_files)
-             for i in file.imports for _, target, name in _named_definitions(i, package, known, defined, names_files)
+             for i in file.imports
+             for _, target, name in named_targets((i,), package, known, defined.root, names_files=names_files)
              if name is not None)
     return frozenset(own for own in found if own is not None)
 
@@ -344,19 +349,23 @@ def _exported(file: SourceFile, package: tuple[str, ...], known: frozenset[tuple
 def _exported_as(target: tuple[str, ...], name: str, known: frozenset[tuple[str, ...]], defined: Defined,
                  names_files: bool) -> str | None:
     """The own name of the declaration a name taken from target is exported as, by the file that exports it: target's
-    own, else one found through each module target passes every name of on, in order, each once and each followed
-    through the package files that pass the name on by name; None when no file exports one under it."""
+    own, else one found through the file target passes the name on from by name (relayed), then through each module
+    target passes every name of on but those it withholds (every), in order, each once, in turn; None when no file
+    exports one under it."""
     seen: set[tuple[tuple[str, ...], str]] = set()
-    waiting: list[tuple[tuple[str, ...], str | None]] = [(target, name)]
+    waiting: list[tuple[tuple[str, ...], str]] = [(target, name)]
     while waiting:
         at, taken = waiting.pop(0)
-        if taken is None or (at, taken) in seen:
+        if (at, taken) in seen:
             continue
         seen.add((at, taken))
         own = defined.exported.get(at, {}).get(taken)
         if own is not None:
             return own
-        waiting += [_passed_on(module, taken, known, defined, names_files) for module in defined.every.get(at, ())]
+        relayed = defined.relayed.get(at, {}).get(taken)
+        if relayed is not None and not (names_files and relayed[0] + (relayed[1],) in known):
+            waiting.append(relayed)
+        waiting += [(module, taken) for module, withheld in defined.every.get(at, ()) if taken not in withheld]
     return None
 
 

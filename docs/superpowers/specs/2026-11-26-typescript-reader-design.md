@@ -222,7 +222,10 @@ These can all stay as they are:
   - `import "m"`: `names=None`, binds nothing.
   - `import x = require("m")`: like a namespace import.
   - `export {a} from "m"` and `export * from "m"` (`every=True`) and `export * as ns from "m"` are imports too: the
-    file takes those names from `m`. Each name an `export ... from` takes is public.
+    file takes those names from `m`. Each name an `export ... from` takes is public. `export * from "m"` withholds
+    `default` (`withheld={"default"}`), which tsc does not pass on through it, so that `names-mentioned`, which
+    follows an exported name through any file of the app that passes it on, does not follow a default export there.
+    *Corrected during implementation: this first withheld nothing, and the fact followed only index files.*
   - `import("m")` with a string literal: an `Import` with `names=None`.
   - `import(expr)` and `require(expr)` with anything but a literal: an `Import` with `module=()`,
     `written=<the call as written>` and `unresolved=True`, so the enforcement section lists it and `--strict` fails

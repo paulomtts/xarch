@@ -27,13 +27,14 @@ An import is each statement or call that imports, at its first line, its last gi
 of the text: `import x from "m"` takes `default`, bound to x (an alias of `default`); `import { a, b as c } from "m"`
 takes a and b, b bound to c; `import * as ns from "m"`, `import "m"`, `import x = require("m")` and `export * as ns
 from "m"` take the module whole; `export { a } from "m"` takes a, and an alias there is the name it passes a on as;
-`export * from "m"` takes every name m makes public, written `*`; `import("m")`, and a call `require("m")` where no
-scope binds require as a value (as scopes are read below), take the module whole. A call of either whose argument is
-not a string (or a template with no substitution) imports what it computes: its module is empty, its text the call as
-written, and it is unresolved. Statements written `import type` or `export type` are type-only; in
-`import { type A, B } from "m"` the names marked `type` are a second, type-only import at the same line, after the one
-of the rest, and when every name is marked there is only that one.
-No name an import takes is withheld: what a file passes on is public.
+`export * from "m"` takes every name m makes public, written `*`, but its default export, which it withholds, as tsc
+passes on every name but `default`; `import("m")`, and a call `require("m")` where no scope binds require as a value
+(as scopes are read below), take the module whole. A call of either whose argument is not a string (or a template with
+no substitution) imports what it computes: its module is empty, its text the call as written, and it is unresolved.
+Statements written `import type` or `export type` are type-only; in `import { type A, B } from "m"` the names marked
+`type` are a second, type-only import at the same line, after the one of the rest, and when every name is marked there
+is only that one.
+No name an import takes is otherwise withheld: what a file passes on is public.
 
 A specifier written `./`, `../`, `.` or `..` is followed on the file system from the importing file's folder, its
 `.` and `..` steps taken as written (never resolving a link), to the first file that is there of: the path as written
@@ -352,6 +353,9 @@ _CONDITIONS = frozenset({"types", "import", "node", "default"})
 writes it: those tsc's NodeNext resolution takes for an ESM import."""
 _TSCONFIG, _PACKAGE = "tsconfig.json", "package.json"
 """The settings files that govern a file: the nearest of each at or above its folder, up to the project folder."""
+_UNPASSED = frozenset({"default"})
+"""The names `export * from` withholds: it passes on every name the file it names exports but its default export, as
+tsc does."""
 _UNFOLLOWED = "the settings that govern its file cannot be followed: "
 """How the reader begins to say why a bare import of a file whose settings cannot be followed is unresolved."""
 _MENTIONS = frozenset({"identifier", "type_identifier", "shorthand_property_identifier"})
@@ -844,7 +848,8 @@ def _statement(node: Any, source: _Text, standard: frozenset[str], places: _Plac
     def made(names: tuple[str, ...] | None, aliases: tuple[tuple[str, str], ...] = (), type_only: bool = typed,
              every: bool = False) -> Import:
         return Import(line, target.module, names, target.relative, target.up, target.standard, written, every, last,
-                      target.unresolved, type_only=type_only, aliases=aliases, why=target.why)
+                      target.unresolved, _UNPASSED if every else frozenset(), type_only=type_only, aliases=aliases,
+                      why=target.why)
 
     whole: list[Import] = []
     named: list[tuple[str, str, bool]] = []

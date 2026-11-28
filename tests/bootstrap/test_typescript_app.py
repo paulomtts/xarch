@@ -152,6 +152,31 @@ def test_a_declaration_imported_by_its_exported_name_through_a_barrel_of_every_n
         [], [("src/extension.ts", 3, "dead-code")])
 
 
+@pytest.mark.parametrize("barrel", [
+    pytest.param('export * from "./a.ts";\n', id="every name"),
+    pytest.param('export { b } from "./a.ts";\n', id="by name"),
+    pytest.param('export { b as c } from "./a.ts";\n', id="under another name"),
+])
+def test_a_declaration_imported_by_its_exported_name_through_a_barrel_that_is_no_index_file_is_no_dead_code(tmp_path,
+                                                                                                         barrel):
+    imported = "c as one" if " as c" in barrel else "b as one"
+    files = {"src/core/a.ts": "function a(): number {\n  return 1;\n}\n\nexport { a as b };\n",
+             "src/core/all.ts": barrel,
+             "src/vscode/v.ts": f'import {{ {imported} }} from "../core/all.ts";\n\nexport const v = one();\n'}
+    result = checked(tmp_path, files, DEAD_CODE)
+    assert (found(result), [(w.file, w.line, w.rule) for w in result.enforcement.weak]) == (
+        [], [("src/extension.ts", 3, "dead-code")])
+
+
+def test_a_default_export_is_not_passed_on_by_a_barrel_of_every_name_as_tsc_does_not(tmp_path):
+    files = {"src/core/a.ts": "export default function a(): number {\n  return 1;\n}\n",
+             "src/core/index.ts": 'export * from "./a.ts";\n',
+             "src/vscode/v.ts": 'import one from "../core/index.ts";\n\nexport const v = one();\n'}
+    result = checked(tmp_path, files, DEAD_CODE)
+    assert [(w.file, w.line, w.rule) for w in result.enforcement.weak] == [
+        ("src/core/a.ts", 1, "dead-code"), ("src/extension.ts", 3, "dead-code")]
+
+
 def test_a_computed_import_is_unresolved_and_no_libraries_finding(tmp_path):
     core = ("export async function a(name: string): Promise<number> {\n  const m = await import(name);\n"
             "  return m.n;\n}\n")
