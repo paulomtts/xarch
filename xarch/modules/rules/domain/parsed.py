@@ -306,7 +306,10 @@ class SourceFile:
     declares, as its reader reads them by the framework's forms (see Test): a function form's are also among its
     functions, a call form's are not; a file read with no form holds none. lines is how many lines it holds. beside:
     the file is a test that sits beside the code it tests, below the app root (testing.beside); its path is below the
-    app root, and it is no file of the app's code. error is how it fails to parse, and then it holds nothing else."""
+    app root, and it is no file of the app's code. exported holds, as (the name exported, the name of the
+    declaration), each declaration of its own top level the file exports under another name than its own, or with
+    none of its own, as its reader reads it, so that an import of that name names the declaration. error is how it
+    fails to parse, and then it holds nothing else."""
     name: str
     path: tuple[str, ...]
     imports: tuple[Import, ...]
@@ -328,3 +331,4 @@ class SourceFile:
     tests: tuple[Test, ...] = ()
     beside: bool = False
     lines: int = 0
+    exported: tuple[tuple[str, str], ...] = ()

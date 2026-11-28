@@ -11,7 +11,9 @@ turns its language's imports and names into such paths, and a fact into the app 
     file                the file as a whole, at line 0; traits no-statements when no function or method of it holds
                         a real statement, exceptions-only when it defines classes, every one an exception (below), and no
                         top-level function; lines how many lines it holds
-    names-mentioned     every name the file mentions, annotations included, by its last step alone
+    names-mentioned     every name the file mentions, annotations included, by its last step alone; for a file of the
+                        app, also each declaration of the app it imports by the name the declaration's own file
+                        exports it under, when that is not its own (a reader's exported), by its own name
     import              each import as written: the module it names (path), relative, standard, type-only
     imported-name       each name an import takes, path the module and the name (the module alone for an import of
                         a whole module), the name it takes (None for a whole module); its traits are the import's,
@@ -125,7 +127,7 @@ def facts_of(app: Iterable[SourceFile], tests: Iterable[SourceFile], profile: Pr
                       _bases([*((f, steps, root) for f, steps in parsed),
                               *((f, steps, root if f.beside else tests_root) for f, steps, _ in tests
                                 if f.error is None)]),
-                      _passed(app, root))
+                      _passed(app, root), {steps: dict(f.exported) for f, steps in parsed if f.exported})
     covered = {s.part: tier.name for tier in reversed(profile.tiers) for s in tier.subject}
     placed = [_covered(Read(file, steps, package, False, _placed(profile, cache, steps)), covered)
               for file, steps, package in app]
@@ -194,7 +196,8 @@ def _facts(kind: str, read: Read, profile: Profile, cache: Placements, defined: 
         case "file":
             return (Fact("file", 0, traits=_file(file, read, defined), lines=file.lines),)
         case "names-mentioned":
-            return (Fact("names-mentioned", 0, names=file.named),)
+            exported = frozenset() if read.in_tests else _exported(file, package, facts.known, defined, names_files)
+            return (Fact("names-mentioned", 0, names=file.named | exported),)
         case "comment":
             return tuple(Fact("comment", c.line, name=c.marker or None, traits=_DOC if c.doc else frozenset(),
                               text=c.text) for c in file.comments)
@@ -301,6 +304,14 @@ def _named_definitions(i: Import, package: tuple[str, ...], known: frozenset[tup
             if names_files and target + (name,) in known:
                 target, name = target + (name,), None
         yield line, target, name
+
+
+def _exported(file: SourceFile, package: tuple[str, ...], known: frozenset[tuple[str, ...]], defined: Defined,
+              names_files: bool) -> frozenset[str]:
+    """The declarations of the app a file imports by the name their own file exports them under, by their own name:
+    each name an import takes, followed where it is defined, that its file exports a declaration under."""
+    return frozenset(own for i in file.imports for _, target, name in _named_definitions(i, package, known, defined, names_files)
+                     if name is not None and (own := defined.exported.get(target, {}).get(name)) is not None)
 
 
 def _defined(i: Import, package: tuple[str, ...], known: frozenset[tuple[str, ...]], defined: Defined,

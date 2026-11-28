@@ -120,3 +120,16 @@ def test_a_file_read_again_the_same_way_is_not_parsed_again(tmp_path):
     (tmp_path / "code" / "reader.py").write_text("")
     assert [counted(tmp_path, frozenset({"x"})), counted(tmp_path, frozenset({"x"})),
             counted(tmp_path, frozenset({"y"}))] == [1, 0, 1]
+
+
+@pytest.mark.parametrize("text, exported", [
+    pytest.param("export default function a() {}\n", (("default", "a"),), id="a named default declaration"),
+    pytest.param("export default abstract class K {}\n", (("default", "K"),), id="a default class"),
+    pytest.param("export default class {}\n", (("default", "default"),), id="an anonymous default"),
+    pytest.param("const a = 1;\nexport default a;\n", (("default", "a"),), id="a default name"),
+    pytest.param("function a() {}\nfunction c() {}\nexport { a as b, c, a as default };\n",
+                 (("b", "a"), ("default", "a")), id="aliases, a name exported as itself left out"),
+    pytest.param('export { a as b } from "./x.ts";\nexport function f() {}\n', (), id="a re-export and a plain export"),
+])
+def test_a_declaration_exported_under_another_name_than_its_own_says_so(tmp_path, text, exported):
+    assert read_ts(tmp_path, {"src/a.ts": text}, "a.ts").exported == exported

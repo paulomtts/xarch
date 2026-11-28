@@ -717,7 +717,8 @@ def _parsed(name: str, path: tuple[str, ...], text: str, parser: Any, standard: 
                       named=_named(nodes, source), callbacks=read.callbacks, method_calls=read.method_calls,
                       constants=found.constants,
                       unmentioned=frozenset(key for key, bound in reading.taken if bound not in mentioned),
-                      pieces=found.pieces, tests=declaring.tests(nodes, found.functions, declared), lines=source.lines())
+                      pieces=found.pieces, tests=declaring.tests(nodes, found.functions, declared), lines=source.lines(),
+                      exported=_renamed(tree.root_node, source))
 
 
 def _nodes(root: Any) -> Iterable[Any]:
@@ -2040,6 +2041,27 @@ def _exported(root: Any, source: _Text) -> frozenset[str]:
                 names.update(_written(specifier.child_by_field_name("name"), source)
                              for specifier in child.named_children if specifier.type == "export_specifier")
     return frozenset(names)
+
+
+def _renamed(root: Any, source: _Text) -> tuple[tuple[str, str], ...]:
+    """Each declaration of the top level an export makes public under another name than its own, as (that name, its
+    own): `export default` of a declaration (`default` for itself when it has no name) or of a name, and
+    `export { x as y }`; an export that names a source re-exports another file's and is left out."""
+    found: list[tuple[str, str]] = []
+    for statement in root.named_children:
+        if statement.type != "export_statement" or statement.child_by_field_name("source") is not None:
+            continue
+        declaration, value = statement.child_by_field_name("declaration"), statement.child_by_field_name("value")
+        if _keyword(statement, "default") and declaration is not None:
+            found.append(("default", _declared_name(declaration, source)))
+        elif _keyword(statement, "default") and value is not None:
+            found.append(("default", _written(value, source) if value.type == "identifier" else "default"))
+        for clause in (child for child in statement.named_children if child.type == "export_clause"):
+            for specifier in (child for child in clause.named_children if child.type == "export_specifier"):
+                name, alias = specifier.child_by_field_name("name"), specifier.child_by_field_name("alias")
+                if alias is not None and _written(alias, source) != _written(name, source):
+                    found.append((_written(alias, source), _written(name, source)))
+    return tuple(found)
 
 
 def _declared_name(node: Any, source: _Text) -> str:

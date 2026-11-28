@@ -8,6 +8,8 @@ engine reads as the folder's, so the folder's part claims it), and one imported 
 file, though the folder holds a file of that name."""
 from pathlib import Path
 
+import pytest
+
 from tests.bootstrap.project import app_check, write
 from xarch.bootstrap.wiring import build_controllers
 from xarch.modules.rules.contract import AppChecked, CoveringTest, InPart, Locate, Located
@@ -110,6 +112,17 @@ def test_an_export_no_other_file_names_is_weak_dead_code(tmp_path):
     result = checked(tmp_path, {"src/core/a.ts": core}, DEAD_CODE)
     assert (found(result), [(w.file, w.line, w.rule) for w in result.enforcement.weak]) == (
         [], [("src/core/a.ts", 5, "dead-code"), ("src/extension.ts", 3, "dead-code")])
+
+
+@pytest.mark.parametrize("core, imported", [
+    pytest.param("export default function a(): number {\n  return 1;\n}\n", "one", id="a default export"),
+    pytest.param("function a(): number {\n  return 1;\n}\n\nexport { a as b };\n", "{ b as one }", id="an alias"),
+])
+def test_a_declaration_another_file_imports_by_the_name_it_is_exported_under_is_no_dead_code(tmp_path, core, imported):
+    files = {"src/core/a.ts": core, "src/vscode/v.ts": f'import {imported} from "../core/a.ts";\n\nexport const v = one();\n'}
+    result = checked(tmp_path, files, DEAD_CODE)
+    assert (found(result), [(w.file, w.line, w.rule) for w in result.enforcement.weak]) == (
+        [], [("src/extension.ts", 3, "dead-code")])
 
 
 def test_a_computed_import_is_unresolved_and_no_libraries_finding(tmp_path):

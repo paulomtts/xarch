@@ -270,6 +270,15 @@ def test_a_class_a_function_and_a_name_an_import_takes_carry_public_exactly_when
         ("shown", True), ("hidden", False), (None, False)]
 
 
+def test_a_file_names_a_declaration_it_imports_by_the_name_its_own_file_exports_it_under():
+    ids = source("kernel/ids.ts", functions=(Function(1, "make"),), exported=(("default", "make"),), language=BRACE)
+    user = source("modules/docs/domain/a.ts", imp(1, "app.kernel.ids", "default", language=BRACE),
+                  named=frozenset({"one"}), language=BRACE)
+    other = source("modules/docs/domain/b.ts", imp(1, "app.kernel.other", "default", language=BRACE), language=BRACE)
+    files = facts_of([ids, user, other], [], replace(PROFILE, language=BRACE), "app").files
+    assert [f.facts["names-mentioned"][0].names for f in files] == [frozenset(), frozenset({"one", "make"}), frozenset()]
+
+
 def near(path: str, *imports, **fields):
     """A test beside the code, at path below the app root, shown as app/<path>."""
     return replace(source(path, *imports, **fields), beside=True)
