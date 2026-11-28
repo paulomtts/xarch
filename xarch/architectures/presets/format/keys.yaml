@@ -1080,6 +1080,28 @@ keys:
           - call: [checks.test]
             title: {position: 0}
             body: {position: 1}
+  testing.declared[].title.position:
+    meaning: the title of the test is the argument at a place
+    accepts: "a whole number: the place of the argument from 0, or from the end when negative (-1, the last)"
+    example: |
+      testing:
+        files: [check_*%extension%]
+        declared:
+          - call: [checks.test]
+            title: {position: 0}
+            body: {position: 1}
+  testing.declared[].title.keyword:
+    meaning: the title of the test is the argument a keyword passes
+    accepts: >-
+      a keyword name; needs call.keywords, which a language's reader may not supply (a language that passes no
+      argument by keyword)
+    example: |
+      testing:
+        files: [check_*%extension%]
+        declared:
+          - call: [checks.test]
+            title: {position: 0, keyword: name}
+            body: {position: 1}
   testing.declared[].body:
     meaning: where the body of a test a call declares is
     accepts: >-
@@ -1092,6 +1114,28 @@ keys:
           - call: [checks.test]
             title: {position: 0}
             body: {position: 1}
+  testing.declared[].body.position:
+    meaning: the body of the test is the argument at a place
+    accepts: "a whole number: the place of the argument from 0, or from the end when negative (-1, the last)"
+    example: |
+      testing:
+        files: [check_*%extension%]
+        declared:
+          - call: [checks.test]
+            title: {position: 0}
+            body: {position: -1}
+  testing.declared[].body.keyword:
+    meaning: the body of the test is the argument a keyword passes
+    accepts: >-
+      a keyword name; needs call.keywords, which a language's reader may not supply (a language that passes no
+      argument by keyword)
+    example: |
+      testing:
+        files: [check_*%extension%]
+        declared:
+          - call: [checks.test]
+            title: {position: 0}
+            body: {position: 1, keyword: body}
   testing.globals:
     meaning: the names the framework binds without an import
     accepts: >-
@@ -1187,6 +1231,34 @@ keys:
     example: |
       <<testing>>
       <<table>>
+  testing.tables[].id.keyword:
+    meaning: a keyword of the row call gives the row its id
+    accepts: >-
+      a keyword name; needs call.keywords, which a language's reader may not supply (a language that passes no
+      argument by keyword)
+    example: |
+      <<testing>>
+      <<table>>
+  testing.tables[].id.field:
+    meaning: a field of a literal row gives the row its id
+    accepts: a field name
+    example: |
+      <<testing>>
+        tables:
+          - loop: true
+            columns_from: fields
+            row: literal
+            id: {field: name}
+  testing.tables[].id.position:
+    meaning: the value at a place of a literal row gives the row its id
+    accepts: "a whole number from 0: the place of the value"
+    example: |
+      <<testing>>
+        tables:
+          - loop: true
+            columns_from: bound
+            row: literal
+            id: {position: 0}
   testing.mocks.calls:
     meaning: the calls that build a mock
     accepts: a list of dotted names
@@ -1214,7 +1286,9 @@ keys:
       <<mocks>>
   testing.mocks.specs[].keyword:
     meaning: a keyword argument names the spec
-    accepts: a keyword name
+    accepts: >-
+      a keyword name; needs call.keywords, which a language's reader may not supply (a language that passes no
+      argument by keyword)
     example: |
       <<testing>>
         mocks:

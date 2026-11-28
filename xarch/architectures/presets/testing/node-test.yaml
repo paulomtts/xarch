@@ -10,7 +10,8 @@ files: ["*.test.ts", "*.test.mts", "*.test.cts", "*.test.tsx"]
 declared:
   - call: ["node:test#test", "node:test#it", "node:test#default",
            "node:test#test.only", "node:test#it.only", "node:test#test.skip", "node:test#it.skip",
-           "node:test#test.todo", "node:test#it.todo"]
+           "node:test#test.todo", "node:test#it.todo", "node:test#default.only", "node:test#default.skip",
+           "node:test#default.todo"]
     title: {position: 0}
     body: {position: -1}
 skips: ["node:test#test.skip", "node:test#it.skip", "node:test#test.todo", "node:test#it.todo",

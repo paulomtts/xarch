@@ -230,8 +230,8 @@ those of the array a top-level `const` binds the name to when nothing else binds
 `as` or `satisfies` written around it (`[...] as const`); any other value, or a spread among them, leaves the rows
 unread. A loop form is read when its columns are `bound`, its row a literal and its id a position: an array with no
 spread value is written, its cells the names heading its values (a call's or a `new`'s callee, a bare name, a member's
-last name, None for any other) and its id the string (by its text between its quotes) or the number written at that
-position; any other value is not written, and has no id and no cells. A loop that declares other names or runs over
+last name, None for any other) and its id the string at that position (a number is none), by the text it stands for,
+its escapes decoded; any other value is not written, and has no id and no cells. A loop that declares other names or runs over
 anything else holds no table, and no later loop is tried. Any other form reads no table (no decorator holds one, and
 TypeScript passes no argument by keyword), and the next form of the list is still tried.
 
@@ -240,7 +240,7 @@ matches the pattern of a function form of the framework's `testing.declared`, as
 its name and its body the function's); and a test for each call, at any depth (inside another call such as
 `describe`'s, in a loop), whose callee an import binds to one of the names a call form lists, of the first such form.
 Its title is the argument at the form's title (a negative position counted from the end): a string, or a template
-with no substitution, by its text between its quotes, titled; any other argument, or none, is no title, and the test
+with no substitution, by the text it stands for (its escapes decoded), titled; any other argument, or none, is no title, and the test
 still counts, untitled and named "". Its body is the argument at the form's body, read as any function is when it is
 an arrow or a function expression (named by its own name, else <anonymous>); with no function there (`test.todo("x")`)
 its body is a function with nothing in it, at the call's line. A call of a parameter's method (`t.test(...)`, a
@@ -377,6 +377,11 @@ _LITERALS = frozenset({"string", "number", "true", "false", "null", "undefined"}
 """The nodes of a literal written whole."""
 _CHAINS = frozenset({"member_expression", "subscript_expression", "non_null_expression"})
 """The nodes a chain of members on a name is made of."""
+_ESCAPE = re.compile(r"\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|\r\n|[\s\S])")
+"""An escape of a string: a backslash and what follows it."""
+_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0", "\n": "", "\r\n": "",
+            "\r": "", "\u2028": "", "\u2029": ""}
+"""What an escape that is no code point stands for; any other stands for the character escaped."""
 
 
 class TreeSitterSourceTree:
@@ -1835,7 +1840,7 @@ class _Declaring:
         else:
             named = body.child_by_field_name("name")
             function = self._function(self._line(body), self._text(named) if named is not None else _ANONYMOUS, [body])
-        return Test(line, self._text(title)[1:-1] if titled else "", index, titled, function)
+        return Test(line, _string(self._text(title)) if titled else "", index, titled, function)
 
     def _loop(self, node: Any, body: Any | None) -> Table | None:
         """The table the first for-of of a function's own body runs, read in the first loop form the reader reads and
@@ -1847,9 +1852,9 @@ class _Declaring:
         if index is None or loop is None or _keyword(loop, "await"):
             return None
         columns = _loop_columns(loop, self.source)
-        values = _uncast(loop.child_by_field_name("right"))
         if columns is None:
             return None
+        values = _uncast(loop.child_by_field_name("right"))
         if values.type == "identifier":
             name = self._text(values)
             if name in _bound(node, self.source) or name not in self.module.spaces[_VALUE]:
@@ -1865,14 +1870,13 @@ class _Declaring:
 
     def _row(self, node: Any, form: TableForm) -> Row:
         """A literal row: an array with no spread value is written, its cells the names heading its values and its id
-        the string (by its text) or number at the form's position; any other value is not written, and has no id and
-        no cells."""
+        the string at the form's position, by the text it stands for; any other value is not written, and has no id
+        and no cells."""
         if node.type != "array" or any(child.type == "spread_element" for child in node.named_children):
             return Row(self._line(node), False, None, ())
         cells = [child for child in node.named_children if child.type != "comment"]
         at = cells[form.id.position] if form.id.position is not None and form.id.position < len(cells) else None
-        given = (self._text(at)[1:-1] if _whole_string(at) else self._text(at) if at.type == "number" else None
-                 ) if at is not None else None
+        given = _string(self._text(at)) if at is not None and _whole_string(at) else None
         return Row(self._line(node), True, given, tuple(_head(cell, self.source) for cell in cells))
 
     def _properties(self, members: list[Any]) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], list[Any]]:
@@ -1905,6 +1909,20 @@ class _Declaring:
                     fields.append(self._text(name))
                     types.append(_annotation(annotation, self.source) or "")
         return tuple(fields), tuple(types), tuple(dict.fromkeys(attributes + assigned)), held
+
+
+def _string(written: str) -> str:
+    """The text a string or a template with no substitution stands for, as written with its quotes: each escape
+    decoded (`\\n`, `\\t`, `\\'`, `\\"`, `\\\\`, `\\uXXXX`, `\\u{X}`, `\\xXX`, ...), and a line continuation dropped."""
+    return _ESCAPE.sub(_unescaped, written[1:-1])
+
+
+def _unescaped(match: re.Match[str]) -> str:
+    """The character one escape stands for."""
+    escaped = match.group(1)
+    if escaped[0] in "ux" and len(escaped) > 1:
+        return chr(int(escaped.lstrip("ux").strip("{}"), 16))
+    return _ESCAPES.get(escaped, escaped)
 
 
 def _placed(values: list[Any], place: Place | None) -> Any | None:

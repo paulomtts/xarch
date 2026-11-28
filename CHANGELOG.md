@@ -21,6 +21,10 @@ All notable changes to this project are written here. The format follows
   `imports.libraries` skips such an import, which names no package and is listed in the enforcement section instead.
   No reader of Python writes one that is not relative, so no Python finding changes.
 - `testing: node-test`, a preset for Node's own test runner.
+- A key that reads a keyword argument (`title`, `body` or a row `id` by `keyword`, a mock spec by `keyword`) needs
+  `call.keywords`, and is refused at that entry under a language whose reader does not supply it, such as TypeScript;
+  Python supplies it, so no Python profile changes. `profile explain testing.preset` names in its example a preset
+  that loads under the language.
 
 ### Changed
 

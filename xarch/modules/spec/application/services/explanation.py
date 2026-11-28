@@ -8,6 +8,7 @@ from xarch.modules.spec.application.logic.explain import (
     held_by,
     holder_of,
     key_at,
+    loading_first,
     nearest,
     overview_keys,
     said,
@@ -52,8 +53,9 @@ class ExplainService:
         if key is None:
             return UnknownKey(cleaned(address), nearest(cleaned(address)), retired_at(address))
         names, text = self.choices(key), catalogue.text(key.address)
+        shipped = loading_first(names, self._files.testing_presets(), language) if key.choices == CHOICE_PRESETS else names
         return KeyExplained(shown(key), key.where, said(text.meaning, language), said(text.accepts, language),
-                            key.required, key.enforced, key.rules, said(example_of(key, text.example, names), language),
+                            key.required, key.enforced, key.rules, said(example_of(key, text.example, shipped), language),
                             names, tuple(_shown(held, 0, catalogue, language) for held in held_by(key)),
                             tuple(Need(fact, FACTS[fact], supplied(fact, language)) for fact in key.needs),
                             graded_for(key, language), graded(key, language), key.name, holder_of(key),

@@ -340,7 +340,10 @@ supply is refused when it loads, naming the key, the fact and what to do; a key 
 runs, and is listed under `approximate` in the enforcement section, which `--strict` fails on. Python's reader
 supplies every fact exactly but `function.tables.call`, `test.call` and `call.type_arguments`, so a framework that
 writes a `call` form under Python is refused at that entry (`testing.tables.0.call`, `testing.declared.0.call`), and so
-is a mock spec by a type argument (`testing.mocks.specs.0.type_argument`). A framework declares its tests
+is a mock spec by a type argument (`testing.mocks.specs.0.type_argument`). A key that reads a keyword argument (a
+`title`, `body` or row `id` written `{keyword: <name>}`, a mock spec `{keyword: <name>}`) needs `call.keywords`, which
+TypeScript's reader does not supply, so it is refused at that entry under TypeScript
+(`testing.declared.0.title.keyword`). A framework declares its tests
 with `testing.declared`, a list of forms: a `function` form, a function whose name matches a pattern, or a `call` form,
 a call whose arguments hold the test's `title` and its `body`; `testing.globals` names what it binds without an import.
 A call form's `title` and `body` may be counted from the end with a negative `position` (`-1`, the last argument), for a
@@ -387,11 +390,12 @@ A part's `untested: <reason>` says that no tier covers the part through tests th
 through `fakes.tiers`) therefore gets tier-level checks only: what each tier's tests import, and that every test lies
 in a tier, with no coverage per part. Each part keeps an `untested:` reason (such as `its tests lie tier first`), and
 `scenario-coverage` and `guards.dead-code.untested`, which read the tests of the tier that covers a part, stay off.
-That the table forms and the call form are neutral to a language is proved without a TypeScript reader: a test-only
+That the table forms and the call form are neutral to a language is proved first without a real reader of them: a test-only
 framework (`tests/fakes/frameworks/stub.yaml`, a function form and a call form of a test, a loop form and a call form of
 a table with literal rows) is checked on hand-built facts and worded by the `writing` of the test-only language
-`brace.yaml`, beside a framework that writes no form and the loop form read by Python's reader. The call form of a
-test is now read by a real reader too, TypeScript's. One fact is never written under
+`brace.yaml`, beside a framework that writes no form and the loop form read by Python's reader; then by a real reader,
+TypeScript's, which reads the call form of a test and the loop form of a table (`testing: node-test`). One fact is
+never written under
 `supplies`: `file.package`, that a file stands for the
 folder holding it, follows `package_files`, and the keys whose check reads it (`package_only`, a part's `imports.must`,
 `guards.dead-code.untested`) are refused under a language that has none.

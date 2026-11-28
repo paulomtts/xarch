@@ -4,10 +4,13 @@ words of a language a text of the format is said in."""
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from difflib import get_close_matches
+from typing import Any
 
 from xarch.kernel.logic.capabilities import shortfalls
 from xarch.kernel.logic.names import outside_text
+from xarch.modules.spec.application.logic import profile_needs
 from xarch.modules.spec.application.logic.key_lookup import keys_of, names_of, of_an_entry, plain, shown
 from xarch.modules.spec.application.logic.profile_needs import read_less
 from xarch.modules.spec.domain.key_table import KEYS, SLOTS
@@ -129,6 +132,14 @@ def held_by(key: Key) -> tuple[Key, ...]:
 def example_of(key: Key, example: str, names: tuple[str, ...]) -> str:
     """The example of the key's text, with the first of the names xarch ships where it writes a token for one."""
     return example.replace(_TOKENS[key.choices], names[0]) if names and key.choices else example
+
+
+def loading_first(names: tuple[str, ...], presets: Mapping[str, Any], language: Language) -> tuple[str, ...]:
+    """The testing presets, those whose keys need only facts the language supplies first, each kept in its order: the
+    first of them is the one an example names, so that it loads under the language."""
+    loading = tuple(name for name in names if not profile_needs.refused(
+        profile_needs.short({"testing": name}, presets, language), language))
+    return (*loading, *(name for name in names if name not in loading))
 
 
 def nearest(typed: str) -> tuple[str, ...]:

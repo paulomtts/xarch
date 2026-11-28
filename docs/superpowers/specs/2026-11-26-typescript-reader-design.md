@@ -558,7 +558,8 @@ files: ["*.test.ts", "*.test.mts", "*.test.cts", "*.test.tsx"]
 declared:
   - call: ["node:test#test", "node:test#it", "node:test#default",
            "node:test#test.only", "node:test#it.only", "node:test#test.skip", "node:test#it.skip",
-           "node:test#test.todo", "node:test#it.todo"]
+           "node:test#test.todo", "node:test#it.todo", "node:test#default.only", "node:test#default.skip",
+           "node:test#default.todo"]
     title: {position: 0}
     body: {position: -1}
 skips: ["node:test#test.skip", "node:test#it.skip", "node:test#test.todo", "node:test#it.todo",
@@ -570,6 +571,10 @@ tables:
     row: literal
     id: {position: 0}
 ```
+
+Corrected during implementation: `declared[0].call` also lists `node:test#default.only`, `default.skip` and
+`default.todo`, so that `test.skip(...)` on a default import declares a test, as `test.skip(...)` on a named one
+does.
 
 Under `language: python` the preset is refused at `testing.declared.0.call`, because Python supplies no `test.call`.
 That is right: a wired test pins it. The `default` steps follow from section 4.2: a default import binds `default`.

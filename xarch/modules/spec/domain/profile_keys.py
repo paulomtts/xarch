@@ -31,6 +31,9 @@ TIER_IMPORTS = "tier.imports"
 TESTING = "testing"
 TABLES = "testing.tables"
 DECLARED = "testing.declared"
+DECLARED_TITLE = "testing.declared.title"
+DECLARED_BODY = "testing.declared.body"
+TABLE_ID = "testing.tables.id"
 MOCKS = "testing.mocks"
 MOCK_SPECS = "testing.mocks.specs"
 FIXTURE = "testing.fixture"
@@ -75,7 +78,10 @@ SCOPES = {
     TIER_IMPORTS: "tiers.<tier>.imports",
     TESTING: "testing",
     TABLES: "testing.tables[]",
+    TABLE_ID: "testing.tables[].id",
     DECLARED: "testing.declared[]",
+    DECLARED_TITLE: "testing.declared[].title",
+    DECLARED_BODY: "testing.declared[].body",
     MOCKS: "testing.mocks",
     MOCK_SPECS: "testing.mocks.specs[]",
     FIXTURE: "testing.mocks.fixtures.<parameter>",

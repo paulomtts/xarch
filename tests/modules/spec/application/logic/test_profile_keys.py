@@ -21,6 +21,8 @@ from xarch.modules.spec.domain.profile_keys import (
     CHOICE_LANGUAGES,
     CHOICE_PRESETS,
     COUNTERPART,
+    DECLARED_BODY,
+    DECLARED_TITLE,
     EVAL,
     GUARD,
     HELD,
@@ -29,6 +31,7 @@ from xarch.modules.spec.domain.profile_keys import (
     PART_IMPORTS_MAY,
     PROFILE,
     SCOPES,
+    TABLE_ID,
     Key,
 )
 from xarch.modules.spec.domain.values import Language
@@ -67,10 +70,10 @@ def every_folder(document: dict) -> dict[str, tuple[str, ...]]:
 
 
 EVERY_SPEC = replace(READS_EVERY_FACT, checked=replace(READS_EVERY_FACT.checked, writing=replace(
-    READS_EVERY_FACT.checked.writing, specs=SpecWriting(**{**vars(READS_EVERY_FACT.checked.writing.specs),
-                                                            "type_argument": "{callee}<{before}{value}>()"}))))
-"""Python, its reader supplying every fact, and writing a mock's spec by a type argument as well, as the TypeScript-like
-test-only language does."""
+    READS_EVERY_FACT.checked.writing, field='{..., {field}: "{text}"}', specs=SpecWriting(**{
+        **vars(READS_EVERY_FACT.checked.writing.specs), "type_argument": "{callee}<{before}{value}>()"}))))
+"""Python, its reader supplying every fact, and writing a mock's spec by a type argument and a row's id by a field as
+well, as the TypeScript-like test-only language does."""
 
 
 def load(document: dict):
@@ -207,7 +210,7 @@ def test_the_smallest_profile_loads_and_every_symbol_is_explained():
     assert CATALOGUE.symbols and all(symbol and meaning for symbol, meaning in CATALOGUE.symbols)
 
 
-@pytest.mark.parametrize("scope", sorted(set(SCOPES) - {PART_IMPORTS_MAY, MOCK_SPECS}
+@pytest.mark.parametrize("scope", sorted(set(SCOPES) - {PART_IMPORTS_MAY, MOCK_SPECS, DECLARED_TITLE, DECLARED_BODY, TABLE_ID}
                                           - {held for held in HELD.values() if not keys_of(held)}))
 def test_the_keys_the_loader_names_in_its_unknown_key_message_are_the_keys_of_the_table(scope):
     document = document_of(keys_of(scope)[0])

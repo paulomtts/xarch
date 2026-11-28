@@ -137,7 +137,10 @@ def test_the_keys_a_profile_sets_are_found_in_every_scope_and_through_a_testing_
     found = short(document, presets, PARTLY)
     configured = [("testing.declared.0.function", "testing.declared[].function"),
                   ("testing.skips", "testing.skips"), ("testing.tables.0.decorator", "testing.tables[].decorator"),
-                  ("testing.mocks", "testing.mocks"), ("parts.api.imports.may", "parts.<part>.imports.may"),
+                  ("testing.tables.0.id.keyword", "testing.tables[].id.keyword"), ("testing.mocks", "testing.mocks"),
+                  ("testing.mocks.specs.0.keyword", "testing.mocks.specs[].keyword"),
+                  ("testing.mocks.specs.1.keyword", "testing.mocks.specs[].keyword"),
+                  ("parts.api.imports.may", "parts.<part>.imports.may"),
                   ("parts.service.imports.may", "parts.<part>.imports.may"), ("parts.service.holds", "parts.<part>.holds"),
                   ("parts.service.holds.classes", "parts.<part>.holds.classes"),
                   ("parts.service.uses.never", "parts.<part>.uses.never"),
@@ -731,12 +734,13 @@ TYPE_ARGUMENT_REFUSED = (
     "check the app with a language whose reader supplies call.type_arguments")
 
 
-def test_a_mock_spec_by_a_type_argument_needs_the_type_arguments_of_a_call_and_the_other_entries_need_nothing():
+def test_a_mock_spec_by_a_type_argument_needs_the_type_arguments_of_a_call_and_one_by_a_keyword_the_keywords():
     needs = {key.address: key.needs for key in KEYS}
     assert {address: needs[address] for address in (
         "testing.mocks.specs", "testing.mocks.specs[].keyword", "testing.mocks.specs[].position",
         "testing.mocks.specs[].type_argument")} == {
-        "testing.mocks.specs": (), "testing.mocks.specs[].keyword": (), "testing.mocks.specs[].position": (),
+        "testing.mocks.specs": (), "testing.mocks.specs[].keyword": ("call.keywords",),
+        "testing.mocks.specs[].position": (),
         "testing.mocks.specs[].type_argument": ("call.type_arguments",)}
     assert FACTS["call.type_arguments"] == "the type arguments a call is given"
 

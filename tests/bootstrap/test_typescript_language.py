@@ -155,6 +155,25 @@ def test_a_table_form_typescript_does_not_read_is_refused_at_its_entry(tmp_path,
                for problem in check_problems(tmp_path, text))
 
 
+CALL_FORM = "{call: ['node:test#test'], title: %s, body: %s}"
+
+
+@pytest.mark.parametrize("testing, address", [
+    pytest.param("declared: [%s]" % (CALL_FORM % ("{keyword: name}", "{position: -1}")),
+                 "testing.declared.0.title.keyword", id="a title by a keyword"),
+    pytest.param("declared: [%s]" % (CALL_FORM % ("{position: 0}", "{keyword: fn}")),
+                 "testing.declared.0.body.keyword", id="a body by a keyword"),
+    pytest.param("declared: [%s]\n  tables: [{loop: true, columns_from: bound, row: 'node:test#test', id: {keyword: id}}]"
+                 % (CALL_FORM % ("{position: 0}", "{position: -1}")), "testing.tables.0.id.keyword", id="a row id by a keyword"),
+    pytest.param("declared: [%s]\n  mocks: {calls: ['node:test#mock.fn'], specs: [{keyword: spec}]}"
+                 % (CALL_FORM % ("{position: 0}", "{position: -1}")), "testing.mocks.specs.0.keyword",
+                 id="a mock spec by a keyword"),
+])
+def test_a_key_that_reads_keyword_arguments_is_refused_under_typescript_at_its_entry(tmp_path, testing, address):
+    text = f"name: p\nlanguage: typescript\ntesting:\n  files: ['*.test.ts']\n  {testing}\nparts:\n  core/: {{role: the rules}}\n"
+    assert any(f"{address}: its check reads call.keywords" in problem for problem in check_problems(tmp_path, text))
+
+
 def test_the_typescript_reader_s_grades_are_those_its_design_gives():
     supplies = yaml.safe_load(TYPESCRIPT.read_text(encoding="utf-8"))["supplies"]
     assert supplies == SPEC_SUPPLIES
