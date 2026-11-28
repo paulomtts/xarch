@@ -35,18 +35,21 @@ def surfaced(surface: Sequence[Surface]) -> set[str]:
             if declaration.shape and (plain[ring[at]] or fed[ring[at]])}
 
 
-def reached(surface: Sequence[Surface], used: set[str]) -> set[str]:
-    """The names of the shapes the surface reaches from its public declarations whose names are used, through any
-    declaration of the file, however far, each read once."""
+def reached(surface: Sequence[Surface], used: set[str], starts: frozenset[str] | set[str] = frozenset()) -> set[str]:
+    """The names of the shapes the surface reaches from its public declarations whose names are used, and from those
+    whose names are starts, which lead on without being reached by being one, through any declaration of the file,
+    however far, each read once."""
     leads = _leads(surface)
-    seen = [declaration.public and declaration.name in used for declaration in surface]
+    found = [declaration.public and declaration.name in used for declaration in surface]
+    seen = [on or declaration.public and declaration.name in starts for on, declaration in zip(found, surface)]
     waiting = [at for at, on in enumerate(seen) if on]
     while waiting:
         for to in leads[waiting.pop()]:
+            found[to] = True
             if not seen[to]:
                 seen[to] = True
                 waiting.append(to)
-    return {declaration.name for at, declaration in enumerate(surface) if seen[at] and declaration.shape}
+    return {declaration.name for at, declaration in enumerate(surface) if found[at] and declaration.shape}
 
 
 def _leads(surface: Sequence[Surface]) -> list[list[int]]:

@@ -45,7 +45,8 @@ All notable changes to this project are written here. The format follows
   an exported default expression satisfies, a conditional or mapped type, an exported member of a namespace; never a
   body), and that declaration is itself used: another file of the app names it, by any name it is exported under,
   through barrels, the default included (the port's own file, package files and, for ports, the wiring aside), or
-  `guards.dead-code.entry_points` lists it. So another file that passes an object literal uses it without naming it,
+  `guards.dead-code.entry_points` lists it (an entry leads on to what its surface reaches; an entry that names an
+  interface or object type itself accepts it, as it accepts a function). So another file that passes an object literal uses it without naming it,
   while an exported `Clock` that only an exported `const SYSTEM: Clock` nothing uses refers to is reported, and a chain
   of such types that nothing uses is reported whole, in one run. A test naming the declaration does not count, nor does
   an entry of `known`. The reader says only what each declaration of the top level refers to (`SourceFile.surface`); the

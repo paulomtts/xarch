@@ -19,8 +19,8 @@ lead to; a declaration or file reached already reaches further through its facts
 each kept fact of the scope that nothing reached is a finding: by its name, a declaration (and, for a rule that is
 reached only from elsewhere, by a root other than its own file), and by its steps, a file. For a rule that reaches
 through surfaces, a declaration is reached too when the surface of its own file reaches it from a public declaration
-of that file that is reached so, or that one of the rule's entries names (see surfaces.reached), worked out once per
-file.
+of that file that is reached so, or that one of the rule's entries names, which is not reached itself by being named
+so (see surfaces.reached), worked out once per file.
 
 Under MUST_NOT_REACH, a file reaches as under MUST_REACH, and each file of the scope that reaches is a finding: its file
 fact said at the line of its first step (the kept fact of its own that matched, else the link that leads on), with the
@@ -288,17 +288,18 @@ def _named_as(read: Read, name: str) -> str:
 
 def _surfaced(rule: Rule, facts: Facts, profile: Profile, reached: Reached) -> dict[int, set[str]]:
     """The names each file of the rule's scope that has a surface reaches through it, by its place in the run: from
-    each public declaration of it that is reached (from another file, for a rule reached only from elsewhere), or that
-    one of the rule's entries names."""
+    each public declaration of it that is reached (from another file, for a rule reached only from elsewhere), and from
+    each one of the rule's entries names, which leads on without being reached by being named so (an entry accepts a
+    declaration itself apart, see known)."""
     found: dict[int, set[str]] = {}
     for position, read in enumerate(facts.files):
         if not read.file.surface or not in_scope(rule.scope, read, facts, profile):
             continue
         path = "/".join(read.file.path)
         used = {declaration.name for declaration in read.file.surface
-                if _by(reached.get(_named_as(read, declaration.name)), position, rule.elsewhere)
-                or f"{path}:{declaration.name}" in rule.entries}
-        found[position] = surface_reached(read.file.surface, used)
+                if _by(reached.get(_named_as(read, declaration.name)), position, rule.elsewhere)}
+        starts = {declaration.name for declaration in read.file.surface if f"{path}:{declaration.name}" in rule.entries}
+        found[position] = surface_reached(read.file.surface, used, starts)
     return found
 
 

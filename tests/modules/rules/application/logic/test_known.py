@@ -196,3 +196,11 @@ def test_an_entry_the_check_does_not_list_because_the_surface_of_a_used_declarat
     checked = profile(dead_code=True, tests_only=True, language=STRUCTURAL, **{entry: (f"{SHAPES}:Shape",)})
     assert accepting([shapes, user], checked, "app", [tested]) == Accepting(
         (Weak("dead-code", f"app/{SHAPES}", 3, message, fix),), ())
+
+
+def test_an_entry_point_can_accept_a_shape_itself():
+    shapes = source(SHAPES, classes=(Class(3, "Shape", record=True),), surface=(Surface("Shape", True, True),),
+                    language=STRUCTURAL)
+    checked = profile(dead_code=True, tests_only=True, language=STRUCTURAL,
+                      tests_only_entry_points=(f"{SHAPES}:Shape",))
+    assert accepting([shapes], checked, "app", []) == Accepting((), (), (KnownName(f"app/{SHAPES}", 3, "Shape"),))

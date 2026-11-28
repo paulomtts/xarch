@@ -78,3 +78,14 @@ def test_the_references_of_each_declaration_are_read_once_from_the_declarations_
                for i in range(size)]
     assert len(reached(surface, {f"T{i}" for i in range(size)})) == size
     assert reads[0] <= size
+
+
+@pytest.mark.parametrize("surface, used, starts, expected", [
+    pytest.param((shape("Opts"),), set(), {"Opts"}, set(), id="a start is not reached by being one"),
+    pytest.param((shape("Opts", "P"), shape("P")), set(), {"Opts"}, {"P"}, id="what a start refers to is"),
+    pytest.param((shape("Opts"), plain("f", "Opts")), {"f"}, {"Opts"}, {"Opts"},
+                 id="a start that a used declaration reaches is"),
+    pytest.param((shape("A", "B"), shape("B", "A")), set(), {"A"}, {"A", "B"}, id="a start in a ring reaches itself"),
+])
+def test_a_start_leads_on_without_being_reached_itself(surface, used, starts, expected):
+    assert reached(surface, used, starts) == expected

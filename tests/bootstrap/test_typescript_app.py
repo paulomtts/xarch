@@ -211,6 +211,16 @@ def test_a_name_a_barrel_passes_on_under_another_is_followed_to_the_declaration_
         [], [("src/core/a.ts", 1), ("src/extension.ts", 3)])
 
 
+def test_an_entry_point_accepts_a_shape_itself(tmp_path):
+    files = {"src/core/api.ts": "export interface Opts { n: number }\n\nexport type Alias = { m: number };\n"}
+    profile = DEAD_CODE.replace("{tests_only: true}",
+                                "{tests_only: true, entry_points: [core/api.ts:Opts, core/api.ts:Alias]}")
+    result = checked(tmp_path, files, profile)
+    assert ([(w.file, w.line) for w in result.enforcement.weak],
+            [(e.file, e.line) for e in result.enforcement.entry_points]) == (
+        [("src/extension.ts", 3)], [("src/core/api.ts", 1), ("src/core/api.ts", 3)])
+
+
 def test_a_default_export_is_not_passed_on_by_a_barrel_of_every_name_as_tsc_does_not(tmp_path):
     files = {"src/core/a.ts": "export default function a(): number {\n  return 1;\n}\n",
              "src/core/index.ts": 'export * from "./a.ts";\n',
