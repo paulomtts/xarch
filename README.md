@@ -216,18 +216,18 @@ cycles:
 ```
 
 `counterparts` says what lies with what, path by path: each entry, by an id of its own, has `for`, what must have a
-counterpart, `has`, where it is, and optionally `when`, the paths that must be there too for it to need one, each a
-path below the app or `tests/<path>` below the tests, a folder when it ends in `/` (a folder is there when a file lies
-below it). `<word>` binds the text of a step, or part of one (`<port>_repo.py`), to a name that is no private one, and
-stands for that text in `has` and `when`; the word of a repeating folder at that folder's place binds only its
-instances, never a folder the layout names beside them (`sql/models/` beside `sql/<store>/`); `*` is any text within a
-step, and several matches of `has` satisfy it. Each match of `for` with no counterpart is a `counterpart` finding at it,
-with `message` and `fix` of the profile's own if it writes them (`{source}` or `{for}`, the match; `{expected}`, `{when}`,
-`{key}` and each placeholder). `accepted` lists the matches that need none, each with a reason, as `structure.accepted` writes them; an
-entry that no longer accepts anything (its source gone, or now with its counterpart) is itself a finding. A counterpart
-whose `for` matches nothing is listed as `reads nothing` in the enforcement section and fails `--strict`. A placeholder
-of `has` or `when` that `for` does not bind, or two placeholders side by side in a step, are refused when the profile
-loads.
+counterpart, `has`, where it is, and optionally `when`, the paths that must be there too for it to need one, each a path
+below the app or `tests/<path>` below the tests, a folder when it ends in `/` (a folder is there when a file lies below
+it). `<word>` binds the text of a step, or part of one (`<port>_repo.py`), to a name that is no private one, and stands
+for that text in `has` and `when`; the word of a repeating folder at that folder's place binds only its instances, never
+a folder the layout names beside them (`sql/models/` beside `sql/<store>/`); `*` is any text within a step, and several
+matches of `has` satisfy it. Each match of `for` with no counterpart is a `counterpart` finding at it, with `message`
+and `fix` of the profile's own if it writes them (`{source}` or `{for}`, the match; `{expected}`, `{when}`, `{key}` and
+each placeholder). `accepted` lists the matches that need none, each with a reason, as `structure.accepted` writes them;
+an entry that no longer accepts anything (its source gone, or now with its counterpart) is itself a finding. A
+counterpart whose `for` matches nothing is listed as `reads nothing` in the enforcement section and fails `--strict`. A
+placeholder of `has` or `when` that `for` does not bind, or two placeholders side by side in a step, are refused when
+the profile loads.
 
 ```yaml
 counterparts:
@@ -272,44 +272,43 @@ reader reads `require("m")` as an import but `const x = require("m")` binds x to
 no call and reaches no import; nor does it bind the type parameters of `infer U` or of a mapped type. What is
 true of a language as a whole lives in a data file shipped beside the profiles, `xarch/architectures/presets/language/
 <name>.yaml`, the way `testing: pytest` resolves to `presets/testing/pytest.yaml`: the endings of a source file
-(`extensions`, a list; the first is the one messages print), the files that stand for a folder (`package_files`, a
-list, optional for a language where no file does), whether a name an import takes may name a file (`names_files`,
-true when left out: Python's `from m import n` imports `m/n.py` when it exists; false for TypeScript), whether its
-types match by their shape and another file names a declaration only when its own file exports it (`structural`, false
-when left out, true for TypeScript: an interface its file does not export is then no port, and one that what its own
-file makes public refers to, a parameter, a return type or a property of an exported type, which the reader marks
-`surfaced`, is used, for `dead-code`'s ports and for `tests_only`, so that another file that passes an object literal
-where the interface is asked for uses it without naming it; a reference from the interface itself, or from a ring of
-interfaces and object types that refer only to each other, does not count), what marks an
-interface (`interface`, a list of marks, each a base, `{base: typing.Protocol}`, or a keyword a declaration carries,
-`{keyword: interface}`), the namespace of the builtins,
-the callables that import by a computed name (`dynamic`), those that read a member of an object by one
-(`dynamic_attributes`, Python's `getattr`), the folder of compiled files, and where the standard library's top-level modules, the reserved words
-and the builtins are known from (`standard`: `interpreter`, the Python running xarch, or three lists, `modules`,
-`reserved` and `builtins`, each item checked with the file's `package` or `name`);
-and the tokens of its code the checks and the docs need: what a name may be, what an import names from outside the app
-as one step (`package`) and the text that joins a package to a name in it in the profile's lists (`member`, `.` for
-Python), so that an outside name is written `<package><member><name>`, how a private name starts (`private`, by which
-the Python reader decides whether a name is public, the fact `public` a reader supplies, and by which scaffold and
-layout refuse and skip a private name), the pattern of a special name (`special`, a regular expression the whole name
-matches), the special method calling an instance runs, the annotations of no value (`nothing`, a list: `[None]` for
-Python) and, optionally, that a method with no return annotation gives none (`unannotated: nothing`), the forms a
-comment is written in (`comments`, a list of `line`, `block` and `doc` forms, `[{line: "#"}]` for Python, a doc
-comment being one `no-comments` keeps) and the comments its tools read after the marker of any form, the shebang, the
-encoding declaration, the keywords of the statements that branch and of the expressions that choose between values
-(`branching_expressions`), and what makes a class an immutable record (`immutable`: marks, each `{base}`,
-`{decorator, keywords}`, `{fields}` or `{type}`, such as `{decorator: dataclasses.dataclass, keywords: {frozen:
-"True"}}`), and how the code of the checks `profile explain` shows as examples is written (`worked`: one-line
-templates, `subclass` a class deriving from a base, `class {name}({base}): ...` for Python; a token whose template
-the file leaves out stays as written). `importing` is how a file imports a name from another file of the app, `{name}`
-with `{dotted}` (the file's dotted path, `from {dotted} import {name}` for Python) or `{path}` (the file's path from the
-importing file, `./` or `../` first and the language's first ending last). Whether a class is a record, a type that only holds data, the reader says: the fact `class.record` a
-reader supplies, which `holds`, its kind `records` and the filter `record` read. Whether a function is defined at the
-top level of its file, in no class, is the fact `function.top_level` a reader supplies, which the kinds `functions` and
-`records` of `holds`, `guards.dead-code.tests_only` and the filter `top-level` read; `holds` itself reads it only when
-the language supplies it, so that in a language without it a part that does not list `functions` reads no functions,
-which `profile explain parts.holds` and the enforcement section say.
-The rest of what a check knows of the language is a reader per language, the adapters that turn source into facts
+(`extensions`, a list; the first is the one messages print), the files that stand for a folder (`package_files`, a list,
+optional for a language where no file does), whether a name an import takes may name a file (`names_files`, true when
+left out: Python's `from m import n` imports `m/n.py` when it exists; false for TypeScript), whether its types match by
+their shape and another file names a declaration only when its own file exports it (`structural`, false when left out,
+true for TypeScript: an interface its file does not export is then no port, and one that what its own file makes public
+refers to, a parameter, a return type or a property of an exported type, which the reader marks `surfaced`, is used, for
+`dead-code`'s ports and for `tests_only`, so that another file that passes an object literal where the interface is
+asked for uses it without naming it; a reference from the interface itself, or from a ring of interfaces and object
+types that refer only to each other, does not count), what marks an interface (`interface`, a list of marks, each a
+base, `{base: typing.Protocol}`, or a keyword a declaration carries, `{keyword: interface}`), the namespace of the
+builtins, the callables that import by a computed name (`dynamic`), those that read a member of an object by one
+(`dynamic_attributes`, Python's `getattr`), the folder of compiled files, and where the standard library's top-level
+modules, the reserved words and the builtins are known from (`standard`: `interpreter`, the Python running xarch, or
+three lists, `modules`, `reserved` and `builtins`, each item checked with the file's `package` or `name`); and the
+tokens of its code the checks and the docs need: what a name may be, what an import names from outside the app as one
+step (`package`) and the text that joins a package to a name in it in the profile's lists (`member`, `.` for Python), so
+that an outside name is written `<package><member><name>`, how a private name starts (`private`, by which the Python
+reader decides whether a name is public, the fact `public` a reader supplies, and by which scaffold and layout refuse
+and skip a private name), the pattern of a special name (`special`, a regular expression the whole name matches), the
+special method calling an instance runs, the annotations of no value (`nothing`, a list: `[None]` for Python) and,
+optionally, that a method with no return annotation gives none (`unannotated: nothing`), the forms a comment is written
+in (`comments`, a list of `line`, `block` and `doc` forms, `[{line: "#"}]` for Python, a doc comment being one
+`no-comments` keeps) and the comments its tools read after the marker of any form, the shebang, the encoding
+declaration, the keywords of the statements that branch and of the expressions that choose between values
+(`branching_expressions`), and what makes a class an immutable record (`immutable`: marks, each `{base}`, `{decorator,
+keywords}`, `{fields}` or `{type}`, such as `{decorator: dataclasses.dataclass, keywords: {frozen: "True"}}`), and how
+the code of the checks `profile explain` shows as examples is written (`worked`: one-line templates, `subclass` a class
+deriving from a base, `class {name}({base}): ...` for Python; a token whose template the file leaves out stays as
+written). `importing` is how a file imports a name from another file of the app, `{name}` with `{dotted}` (the file's
+dotted path, `from {dotted} import {name}` for Python) or `{path}` (the file's path from the importing file, `./` or
+`../` first and the language's first ending last). Whether a class is a record, a type that only holds data, the reader
+says: the fact `class.record` a reader supplies, which `holds`, its kind `records` and the filter `record` read. Whether
+a function is defined at the top level of its file, in no class, is the fact `function.top_level` a reader supplies,
+which the kinds `functions` and `records` of `holds`, `guards.dead-code.tests_only` and the filter `top-level` read;
+`holds` itself reads it only when the language supplies it, so that in a language without it a part that does not list
+`functions` reads no functions, which `profile explain parts.holds` and the enforcement section say. The rest of what a
+check knows of the language is a reader per language, the adapters that turn source into facts
 (`modules/rules/adapters/fs_source_tree.py` for Python and `tree_sitter_source_tree.py` for TypeScript, the only file
 that imports tree-sitter), and the platform; spec reads the docs' examples through the reader of the profile's language
 too. `tests/architecture/test_language_seam.py` holds every other file of xarch to both languages' words: it fails when
@@ -343,13 +342,13 @@ does, so a catch-all `"*"` key leaves `node:test` and `vscode` packages. Listed 
 package: an `imports` or self-reference `exports` target with no source file (built output, `./dist/x.js`); every bare
 import not of the standard library of a file whose `extends` chain cannot be followed (a file not found, one that does
 not parse, a cycle, a package that only its `exports` would find, a target above the project folder, which is never
-read), each such import's line saying, after the module, which settings file cannot be followed and why
-(`tsconfig.json does not parse as JSONC: ...`); and what is not read, `rootDirs`, `moduleSuffixes` and project
-references, which change only a relative import that finds no file and is listed already. An outside package's own `exports` and `typesVersions` decide only which of
-its files an import reaches, and are not read. The `include`, `files` and `exclude` of a config are not read either: the
-nearest config governs every file below it. An edited settings file reads again, through the cache, every file it
-governs. A TypeScript import names a file, and the names it takes are never read as files, where Python's `from core.x
-import y` can name the file `core/x/y.py`.
+read), each such import's line saying, after the module, which settings file cannot be followed and why (`tsconfig.json
+does not parse as JSONC: ...`); and what is not read, `rootDirs`, `moduleSuffixes` and project references, which change
+only a relative import that finds no file and is listed already. An outside package's own `exports` and `typesVersions`
+decide only which of its files an import reaches, and are not read. The `include`, `files` and `exclude` of a config are
+not read either: the nearest config governs every file below it. An edited settings file reads again, through the cache,
+every file it governs. A TypeScript import names a file, and the names it takes are never read as files, where Python's
+`from core.x import y` can name the file `core/x/y.py`.
 
 The data file also says what its reader supplies, under `supplies`: each fact of the source a check reads (`import`,
 `class.fields`, `callback`, ...; `xarch/profile_values/capabilities.py` lists them), graded `exact` or `{partial: <what
@@ -373,56 +372,50 @@ so it is refused at that entry under TypeScript (`testing.declared.0.title.keywo
 with `testing.declared`, a list of forms: a `function` form, a function whose name matches a pattern, or a `call` form,
 a call whose arguments hold the test's `title` and its `body`; `testing.globals` names what it binds without an import.
 A call form's `title` and `body` may be counted from the end with a negative `position` (`-1`, the last argument), for a
-framework whose options sit between the title and the body; a table form's positions count from 0 only.
-A table `call` form's callees must each be listed under a `call` form of `testing.declared`, the call that declares
-the test it makes or wraps; one that is not is refused at its entry (`` testing.tables.0.call: `it.each` declares no
-test: list it under a `call` form of `testing.declared` ``).
-`testing.mocks.specs` lists, in order, the ways a call that builds a mock names its spec, each `{keyword: <name>}`,
-`{position: <n>}` or `{type_argument: <n>}`: a call names it by the first entry it gives, the fix of a mock with no
-spec writes the first entry by the language's `writing.specs`, and an autospec call reads only the first `keyword`
-entry. It replaces `spec_keywords` and `spec_position`, each refused with what to write (`unknown key 'spec_keywords':
-moved in 0.3.0: write specs: [{keyword: spec}, {position: 0}]`). A `type_argument` entry needs `call.type_arguments`,
-which Python's reader does not supply.
-`testing: {preset: pytest}` names a preset as a map, and every framework key then comes from it: one written beside
-it is refused (`testing.files: the preset pytest gives files: drop it, or drop preset and write the whole map`), never
-merged, and a project with its own `files` writes the whole map instead; `testing: pytest` is its short form.
-`testing: node-test` names Node's runner (`presets/testing/node-test.yaml`): tests are calls of `test` or `it` from
-`node:test`, the title first and the body last, and its tables are loops of a test's body over an array literal or a
-top-level const; it needs a language that reads `test.call`, which TypeScript does.
-`testing: {preset: pytest, beside: true}` keeps every test of a part beside its code: a file of the app whose name
-`files` matches is a test of the tier its part names, never code of its part; a tier with a `folder` keeps its tests
-below the tests root, and a part may not name such a tier; `test-tree` then reports a test left below the tests root
-outside every tier `folder` and the fakes' folder.
-`testing: {preset: pytest, shared: [support, helpers.py]}` names test code that a test of any tier may import besides
-its own folder's: folders and files below the tests root (default none), each outside every tier `folder` and the
-fakes' folder (an entry inside or holding one is refused). A test file there is still a test file, which no test
-imports, and the fakes keep their own rule; the `tiers` message of an import from elsewhere names the shared entries,
-and `xarch where` lists them for a test.
-A fake of the port `X` is named `<prefix>X` (`fakes.prefix`), or, with a list of starts such as `prefix: [InMemory,
-Fake]`, by any of them: `stand-ins` and `dead-code` read each, and a fix writes the first.
-A test may import the fakes (`fakes.folder`) when its tier's subject holds a part `fakes.for` names; `fakes.tiers:
-[<tier>, ...]` (default none) lets the tests of the tiers it lists import them too, a tier with no such part, such as
-one placed by its `folder`, and `stand-ins` then holds their mocks as well. A tier the profile does not have is
-refused; nothing else opens the fakes to a tier (its `imports.may` never does).
-A tier's `folder` holds the tests below it that mirror no part (`tiers: {unit: {folder: unit, imports: {may:
-[...]}}}`): they import of the app what its `imports.may` allows, and test code from their own folder, the top folder
-below the tests root. A tier's `folder` may lie inside another tier's (`unit` and `unit/meta`), never be the same one:
-a test has the tier of the deepest folder holding it, that folder is its own folder, and the outer tier's own folder
-leaves it out. A tier's `docs.example` is placed the same way: one of `unit` lying in `unit/meta` is refused, since
-`check` would place a test there in `meta`.
-A part's `untested: <reason>` says that no tier covers the part through tests that mirror its folder, the only link
-`check` draws between a part and its tests; it does not say that the part has no tests. A suite laid out tier first
-(`tests/<tier>/...`, each tier placed by its `folder`, helpers shared through `testing.shared` and the fakes opened
-through `fakes.tiers`) therefore gets tier-level checks only: what each tier's tests import, and that every test lies
-in a tier, with no coverage per part. Each part keeps an `untested:` reason (such as `its tests lie tier first`), and
-`scenario-coverage` and `guards.dead-code.untested`, which read the tests of the tier that covers a part, stay off.
-That the table forms and the call form are neutral to a language is proved first without a real reader of them: a test-only
-framework (`tests/fakes/frameworks/stub.yaml`, a function form and a call form of a test, a loop form and a call form of
-a table with literal rows) is checked on hand-built facts and worded by the `writing` of the test-only language
-`brace.yaml`, beside a framework that writes no form and the loop form read by Python's reader; then by a real reader,
-TypeScript's, which reads the call form of a test and the loop form of a table (`testing: node-test`). One fact is
-never written under
-`supplies`: `file.package`, that a file stands for the
+framework whose options sit between the title and the body; a table form's positions count from 0 only. A table `call`
+form's callees must each be listed under a `call` form of `testing.declared`, the call that declares the test it makes
+or wraps; one that is not is refused at its entry (`` testing.tables.0.call: `it.each` declares no test: list it under a
+`call` form of `testing.declared` ``). `testing.mocks.specs` lists, in order, the ways a call that builds a mock names
+its spec, each `{keyword: <name>}`, `{position: <n>}` or `{type_argument: <n>}`: a call names it by the first entry it
+gives, the fix of a mock with no spec writes the first entry by the language's `writing.specs`, and an autospec call
+reads only the first `keyword` entry. It replaces `spec_keywords` and `spec_position`, each refused with what to write
+(`unknown key 'spec_keywords': moved in 0.3.0: write specs: [{keyword: spec}, {position: 0}]`). A `type_argument` entry
+needs `call.type_arguments`, which Python's reader does not supply. `testing: {preset: pytest}` names a preset as a map,
+and every framework key then comes from it: one written beside it is refused (`testing.files: the preset pytest gives
+files: drop it, or drop preset and write the whole map`), never merged, and a project with its own `files` writes the
+whole map instead; `testing: pytest` is its short form. `testing: node-test` names Node's runner
+(`presets/testing/node-test.yaml`): tests are calls of `test` or `it` from `node:test`, the title first and the body
+last, and its tables are loops of a test's body over an array literal or a top-level const; it needs a language that
+reads `test.call`, which TypeScript does. `testing: {preset: pytest, beside: true}` keeps every test of a part beside
+its code: a file of the app whose name `files` matches is a test of the tier its part names, never code of its part; a
+tier with a `folder` keeps its tests below the tests root, and a part may not name such a tier; `test-tree` then reports
+a test left below the tests root outside every tier `folder` and the fakes' folder. `testing: {preset: pytest, shared:
+[support, helpers.py]}` names test code that a test of any tier may import besides its own folder's: folders and files
+below the tests root (default none), each outside every tier `folder` and the fakes' folder (an entry inside or holding
+one is refused). A test file there is still a test file, which no test imports, and the fakes keep their own rule; the
+`tiers` message of an import from elsewhere names the shared entries, and `xarch where` lists them for a test. A fake of
+the port `X` is named `<prefix>X` (`fakes.prefix`), or, with a list of starts such as `prefix: [InMemory, Fake]`, by any
+of them: `stand-ins` and `dead-code` read each, and a fix writes the first. A test may import the fakes (`fakes.folder`)
+when its tier's subject holds a part `fakes.for` names; `fakes.tiers: [<tier>, ...]` (default none) lets the tests of
+the tiers it lists import them too, a tier with no such part, such as one placed by its `folder`, and `stand-ins` then
+holds their mocks as well. A tier the profile does not have is refused; nothing else opens the fakes to a tier (its
+`imports.may` never does). A tier's `folder` holds the tests below it that mirror no part (`tiers: {unit: {folder: unit,
+imports: {may: [...]}}}`): they import of the app what its `imports.may` allows, and test code from their own folder,
+the top folder below the tests root. A tier's `folder` may lie inside another tier's (`unit` and `unit/meta`), never be
+the same one: a test has the tier of the deepest folder holding it, that folder is its own folder, and the outer tier's
+own folder leaves it out. A tier's `docs.example` is placed the same way: one of `unit` lying in `unit/meta` is refused,
+since `check` would place a test there in `meta`. A part's `untested: <reason>` says that no tier covers the part
+through tests that mirror its folder, the only link `check` draws between a part and its tests; it does not say that the
+part has no tests. A suite laid out tier first (`tests/<tier>/...`, each tier placed by its `folder`, helpers shared
+through `testing.shared` and the fakes opened through `fakes.tiers`) therefore gets tier-level checks only: what each
+tier's tests import, and that every test lies in a tier, with no coverage per part. Each part keeps an `untested:`
+reason (such as `its tests lie tier first`), and `scenario-coverage` and `guards.dead-code.untested`, which read the
+tests of the tier that covers a part, stay off. That the table forms and the call form are neutral to a language is
+proved first without a real reader of them: a test-only framework (`tests/fakes/frameworks/stub.yaml`, a function form
+and a call form of a test, a loop form and a call form of a table with literal rows) is checked on hand-built facts and
+worded by the `writing` of the test-only language `brace.yaml`, beside a framework that writes no form and the loop form
+read by Python's reader; then by a real reader, TypeScript's, which reads the call form of a test and the loop form of a
+table (`testing: node-test`). One fact is never written under `supplies`: `file.package`, that a file stands for the
 folder holding it, follows `package_files`, and the keys whose check reads it (`package_only`, a part's `imports.must`,
 `guards.dead-code.untested`) are refused under a language that has none.
 
@@ -482,14 +475,13 @@ xarch profile check [NAME|FILE]            # validate a profile without an app
 
 `explain` takes `--format json` (`{"ok", "key", "where", "meaning", "accepts", "required", "enforced", "read_by",
 "rules", "example", "choices", "keys", "needs", "language"}` for a key, `read_by` the command other than `check` that
-alone reads it (`review` for `review` and its keys, else null; each `shape` entry has it too), `language` the language whose reader `needs` is graded
-by; `{"ok", "key", "profile", "rules", "checks", "needs"}` for a key with
-`--rule`, `needs` the facts its rules read; `{"ok", "shape", "symbols", "smallest", "deeper"}` for the whole) and
-exits 2 for a key the format does not have, naming the nearest (in JSON, `nearest` the format's keys and `words` the
-words of a check). The key may be written with or without the placeholder
-steps (`parts.imports.may` or `parts.<part>.imports.may`). `--profile NAME|FILE` (or `--configured`, the project's profile)
-prints the folder tree with each folder's role and the table of what each part may import, as the generated docs show
-them.
+alone reads it (`review` for `review` and its keys, else null; each `shape` entry has it too), `language` the language
+whose reader `needs` is graded by; `{"ok", "key", "profile", "rules", "checks", "needs"}` for a key with `--rule`,
+`needs` the facts its rules read; `{"ok", "shape", "symbols", "smallest", "deeper"}` for the whole) and exits 2 for a
+key the format does not have, naming the nearest (in JSON, `nearest` the format's keys and `words` the words of a
+check). The key may be written with or without the placeholder steps (`parts.imports.may` or
+`parts.<part>.imports.may`). `--profile NAME|FILE` (or `--configured`, the project's profile) prints the folder tree
+with each folder's role and the table of what each part may import, as the generated docs show them.
 
 `new NAME --from BUNDLED` writes `architecture/NAME/NAME.yaml` (beside the app folder; `--out FOLDER` to choose) with
 `name: NAME` and `based_on: BUNDLED`, plus every file the profile points to (templates, docs pages, init files, example
@@ -498,34 +490,32 @@ and the ones that exist are named. `pyproject.toml` is never edited: it prints t
 `[tool.xarch]`, because that line changes what `check` enforces and `init` has usually set it already.
 
 `check` loads the profile (every problem at once, which includes every file it points to existing), runs the
-example-import check (the examples' imports obey the profile's own rules), holds each check the profile writes itself
-to its examples, and shows how it differs from the profile it is compared with, as information (but for a part left
-without the litmus that profile gives it, or keeping none of its entries, which fails `check --strict`: a part keeps
-a litmus of one text with any litmus of its own, reworded or not, and a list when its own litmus holds an entry of one
-of that list's labels, a litmus of one text counting as the entry labelled `1`). That profile is the one `--against NAME|FILE`
+example-import check (the examples' imports obey the profile's own rules), holds each check the profile writes itself to
+its examples, and shows how it differs from the profile it is compared with, as information (but for a part left without
+the litmus that profile gives it, or keeping none of its entries, which fails `check --strict`: a part keeps a litmus of
+one text with any litmus of its own, reworded or not, and a list when its own litmus holds an entry of one of that
+list's labels, a litmus of one text counting as the entry labelled `1`). That profile is the one `--against NAME|FILE`
 names for the run (a bundled name, or a path to a profile file read from the working folder; one that does not load
 refuses the run, exit 2), else the one its `based_on` names, else the bundled one of highest match. `based_on` is a
-bundled name or the path of a profile file (`based_on: ../team.yaml`), read from the folder of the file that writes
-it and compared with as written; that file's own `based_on` is followed in turn, and a file of the chain that does not
-load, or a chain that comes back to a file of it, refuses the profile (exit 2). A bundled profile
-is its own baseline and is compared only with `--against`, which the heading says: `checking cli (bundled; against
-web, given with --against)`, and for a custom one `(custom; against web, given with --against; based_on: cli)`, its
-match line reading `match: 73% with web (--against): ...`. A profile based on a file is headed `checking
-sub/mine.yaml (custom; based_on: ../team.yaml, resting on cli)`, naming the bundled profile `--strict` rests on (`resting
-on no bundled profile` when there is none). Before that comparison a `match:`
-line says how much the two profiles have in common: `match: 80% with cli (based_on): 12 of 15 parts, 72 of 91 part
-keys, 21 of 31 tier entries, 11 of 11 guards, 9 of 9 profile keys sit where both profiles have them`, then the parts
-and tiers only one of them has, each part the other has by the same name at another path, `low: ...` when the match
-is below 75%, and the bundled profile that matches higher than the one `based_on` names. With no argument it checks
-the project's configured profile. Exit 0 when valid, 1 when it has problems, 2 when no profile can be chosen or
-`--against` names one that does not load;
-`--format json` gives `{"ok", "profile", "problems": [{"check", "message"}], "files", "checks", "compared_with"}`,
-`check` being `load`, `examples`, `checks` (a check of the profile's own) or `evals` (an eval of its own), `files`
-being how many files the profile points to and `checks` how many checks it writes itself, made or not; both are
-`null` for a profile that does not load. `compared_with` is `null` for a bundled profile checked without `--against`
-or one no bundled profile resembles, else `{"profile", "chosen_by", "match", "low", "counts", "only_here",
-"only_there", "elsewhere", "higher", "looser"}`: `chosen_by` `based_on`, `against` or `closest`, `match` the share to
-two decimals (`0.8`), `counts` `{"parts",
+bundled name or the path of a profile file (`based_on: ../team.yaml`), read from the folder of the file that writes it
+and compared with as written; that file's own `based_on` is followed in turn, and a file of the chain that does not
+load, or a chain that comes back to a file of it, refuses the profile (exit 2). A bundled profile is its own baseline
+and is compared only with `--against`, which the heading says: `checking cli (bundled; against web, given with
+--against)`, and for a custom one `(custom; against web, given with --against; based_on: cli)`, its match line reading
+`match: 73% with web (--against): ...`. A profile based on a file is headed `checking sub/mine.yaml (custom; based_on:
+../team.yaml, resting on cli)`, naming the bundled profile `--strict` rests on (`resting on no bundled profile` when
+there is none). Before that comparison a `match:` line says how much the two profiles have in common: `match: 80% with
+cli (based_on): 12 of 15 parts, 72 of 91 part keys, 21 of 31 tier entries, 11 of 11 guards, 9 of 9 profile keys sit
+where both profiles have them`, then the parts and tiers only one of them has, each part the other has by the same name
+at another path, `low: ...` when the match is below 75%, and the bundled profile that matches higher than the one
+`based_on` names. With no argument it checks the project's configured profile. Exit 0 when valid, 1 when it has
+problems, 2 when no profile can be chosen or `--against` names one that does not load; `--format json` gives `{"ok",
+"profile", "problems": [{"check", "message"}], "files", "checks", "compared_with"}`, `check` being `load`, `examples`,
+`checks` (a check of the profile's own) or `evals` (an eval of its own), `files` being how many files the profile points
+to and `checks` how many checks it writes itself, made or not; both are `null` for a profile that does not load.
+`compared_with` is `null` for a bundled profile checked without `--against` or one no bundled profile resembles, else
+`{"profile", "chosen_by", "match", "low", "counts", "only_here", "only_there", "elsewhere", "higher", "looser"}`:
+`chosen_by` `based_on`, `against` or `closest`, `match` the share to two decimals (`0.8`), `counts` `{"parts",
 "part_keys", "tiers", "guards", "profile"}` each `[comparable, all]`, and `higher` `null` or `{"profile", "match"}`.
 
 ### Name patterns
@@ -542,33 +532,33 @@ Paths are written apart: a counterpart's path, `review.never` and `review.mask` 
 
 ### Checks of your own
 
-Every check xarch runs from a key (all but `cycles`, `structure`, `test-tree`, `counterpart`, `stand-ins`, `scenario-coverage`,
-`no-duplicates`, `no-twins` and `shared`) is a rule written in a small vocabulary, and a profile may write rules of its own in the
-same words under `checks`: each reads the facts of a kind (`read`) in some files (`in`), keeps those its filters pass
-(`keep`), and says that a kept fact may not match its targets (`may_not`), may only match them (`may_only`), or that a
-file must reach a target (`must_reach`) or a fact be reached from some files (`must_be_reached`); an exception
-(`except`) excuses a finding, and `message` and `fix` say it, with `{variable}`s (`once_per` says a file's findings
-once for each value of its variables; `per_line` says the findings of one line that differ only in its variables as
-one, each written as its values joined by `, `). An import made only for the type checker, never when the code
-runs, carries the field `type-only` (the fact `import.type_only`; Python's reader sets it on each import in the body of
-an `if TYPE_CHECKING:` or `if typing.TYPE_CHECKING:`, not its `else`), so a check that reads `import`,
-`imported-name` or `import-into-app` may keep only those (`keep: [type-only]`) or skip them (`keep: [not type-only]`),
-and a closure may follow only the imports made when the code runs (`must_not_reach: {targets: ..., through:
-import-into-app, through_only: [not type-only]}`). An import the reader could not follow (one listed in the
-enforcement section) carries the field `unresolved`, and names no package: `imports.libraries` skips it. A class carries its
-`bases` (the fact `class.bases`): each base it names, read through the import that binds it (an alias by the name it
-was imported as) or as a class of its own file, then the bases of each class the project defines, in the app or in
-the tests, however far; the filter `extends: <pattern>` holds of a class one of those matches by its name, so
-`keep: [{named: "*Page"}, {extends: Reactive}]` finds a page that derives from `Reactive` through any number of classes
+Every check xarch runs from a key (all but `cycles`, `structure`, `test-tree`, `counterpart`, `stand-ins`,
+`scenario-coverage`, `no-duplicates`, `no-twins` and `shared`) is a rule written in a small vocabulary, and a profile
+may write rules of its own in the same words under `checks`: each reads the facts of a kind (`read`) in some files
+(`in`), keeps those its filters pass (`keep`), and says that a kept fact may not match its targets (`may_not`), may only
+match them (`may_only`), or that a file must reach a target (`must_reach`) or a fact be reached from some files
+(`must_be_reached`); an exception (`except`) excuses a finding, and `message` and `fix` say it, with `{variable}`s
+(`once_per` says a file's findings once for each value of its variables; `per_line` says the findings of one line that
+differ only in its variables as one, each written as its values joined by `, `). An import made only for the type
+checker, never when the code runs, carries the field `type-only` (the fact `import.type_only`; Python's reader sets it
+on each import in the body of an `if TYPE_CHECKING:` or `if typing.TYPE_CHECKING:`, not its `else`), so a check that
+reads `import`, `imported-name` or `import-into-app` may keep only those (`keep: [type-only]`) or skip them (`keep: [not
+type-only]`), and a closure may follow only the imports made when the code runs (`must_not_reach: {targets: ...,
+through: import-into-app, through_only: [not type-only]}`). An import the reader could not follow (one listed in the
+enforcement section) carries the field `unresolved`, and names no package: `imports.libraries` skips it. A class carries
+its `bases` (the fact `class.bases`): each base it names, read through the import that binds it (an alias by the name it
+was imported as) or as a class of its own file, then the bases of each class the project defines, in the app or in the
+tests, however far; the filter `extends: <pattern>` holds of a class one of those matches by its name, so `keep:
+[{named: "*Page"}, {extends: Reactive}]` finds a page that derives from `Reactive` through any number of classes
 between, and `except: [{extends: "*Port"}]` excuses a fake that derives from a port. A base taken from a package file
-that only re-exports it is followed no further than its name. Two quantifiers count instead of matching targets,
-in each file of the scope alone: `at_most: <n>` makes each kept fact of a file after the n-th a finding, at its own
-line (`read: class`, `keep: [{named: "*Port"}]`, `at_most: 1`: one port per file), and `at_least: <n>` makes a file
-that keeps fewer a finding, at line 0; `{count}` says how many the file keeps, the same on each finding of the file,
-so with three ports and `at_most: 1` the second and the third are each a finding that says 3. A finding of `at_most`
-is the fact after the n-th, said by its own variables, and so is what an entry of `accepted` names: with `at_most: 1`
-and `StorePort` before `CachePort`, the entry that accepts the finding is `{file: store/ports.py, name: CachePort,
-why: ...}`, and one that names `StorePort`, which is within the limit, accepts nothing. Written as a map, `{count:
+that only re-exports it is followed no further than its name. Two quantifiers count instead of matching targets, in each
+file of the scope alone: `at_most: <n>` makes each kept fact of a file after the n-th a finding, at its own line (`read:
+class`, `keep: [{named: "*Port"}]`, `at_most: 1`: one port per file), and `at_least: <n>` makes a file that keeps fewer
+a finding, at line 0; `{count}` says how many the file keeps, the same on each finding of the file, so with three ports
+and `at_most: 1` the second and the third are each a finding that says 3. A finding of `at_most` is the fact after the
+n-th, said by its own variables, and so is what an entry of `accepted` names: with `at_most: 1` and `StorePort` before
+`CachePort`, the entry that accepts the finding is `{file: store/ports.py, name: CachePort, why: ...}`, and one that
+names `StorePort`, which is within the limit, accepts nothing. Written as a map, `{count:
 <n>, per: file | part | instance | all}`, either counts the files of the scope together: `file` each alone (the
 default), `part` the files of each part (a test those of the parts its folder mirrors), `instance` the files of each
 instance of a repeating folder (a file in no instance with the files of its part in none; a file in no part alone),
@@ -577,55 +567,54 @@ then of the facts, is a finding at its own line in its own file; under `at_least
 finding, at line 0 of the group's first file; `{count}` says how many the group keeps (`at_most: {count: 1, per:
 instance}`: one composition root in each module). `unique: <field>` makes a kept fact whose field (`name`, `path` or
 `text`) a kept fact before it has a finding, at its own line, every file of the scope compared together; written as a
-map, `{field: <field>, per: file | part | instance | all}`, it compares the files of each group as the counts group
-them (`all` the default), in the order of the files and then of the facts, and `{first}` says where the first of the
-two is, as `<file>:<line>`: `read: class`, `in: {part: domain}`, `unique: {field: name, per: instance}` finds each
-class of a module's domain named as one before it in the same module, and `unique: name` each class named as one
-anywhere in the app. Its findings are accepted under `accepted` as any other (`{file, name, why}`). The kind `file`
-carries `lines` (the fact `file.lines`), which the filter
-`longer-than: <n>` and the variable `{lines}` read: `read: file`, `keep: [{longer-than: 700}]`, `may_not: exist` finds
-each file over 700 lines. `must_not_reach` is the negation of `must_reach`, written the same way (`targets`, `through`,
-`through_only`): a file of the scope that reaches a target, by a kept fact of its own or through the files its links
-lead to however far, is a finding at the line of its first step, and `{chain}` says the way, each file a link leads
-to as a dotted name, then what matched (`app.store -> app.store.sql -> sqlalchemy`), the shortest found. An import of
-a name from a package file reaches that package file (`import-into-app` follows a name to its own file only when the
-name is a file), and the way then goes on through every file the package file imports, so a name the package only
-re-exports is followed, and so is anything else the package file imports. The kind `import-to-definition` reads each
-import as `import-into-app` does, but follows a name to the file that defines it: a name taken from a package file
-that takes it by an import of its own (`from .sql import Repo`, or `from .names import Title as Name`, the fact
-`import.aliases`) is followed to that module, and on through each package file that passes it on in turn, each
-followed once (two package files that pass a name to each other stop where the way comes back); it ends at the file
-the name then is, or at the module that defines it. A name the package file defines itself, an import of every name
-(`*`), and any other import are read as `import-into-app` reads them, and a module that is no package file is never
-followed. So `read: import`, `must_not_reach: {targets: [{package: [sqlalchemy]}], through: import-to-definition}`
-finds `from app.store import Repo` by `app.store.sql -> sqlalchemy` when the package only passes `Repo` on, and a
-file that takes another name from the same package reaches nothing through `sql.py`; the may-import rules read
-`import-into-app`, so a package file that is a part's way in keeps standing for its folder there. The kind `function` (a method too) carries
-its `parameters`, in the order its signature declares them, each with its name, its annotation as written and whether
-it has a default, and its `returns`, the return annotation as written (the facts `function.parameters` and
-`function.return_annotation`; an annotation is empty where the code writes none, or in a language that writes none,
-and then matches no pattern): the filters `has-parameter: <pattern>` (a parameter of that name),
-`parameter-has-default: <pattern>` (such a parameter, with a default), `parameter-annotated: <pattern>` (a parameter
-whose annotation matches) and `returns-annotated: <pattern>` read them, and `{parameters}` and `{returns}` say them:
-`keep: [{parameter-has-default: actor}]` finds each function that gives `actor` a default, `keep:
-[{returns-annotated: "*Row*"}]` each that returns a row. The kinds `call`, `method-call` and `construction` carry
-their `arguments` (the fact `call.keywords`): each keyword argument they pass, by name, with its value as written when
-it is a literal (`3`, `'x'`, `True`; a name or any other expression is no literal); the filter `passes: <pattern>`
-holds of a call that passes a keyword the pattern names, and `passes-literal: <pattern>` of one that passes it a
-literal, `<pattern>=<text>` matching the value's text too: `read: method-call`, `keep: [{passes-literal:
-skip_locked=True}]` finds each `.with_for_update(skip_locked=True)`. They carry their `positional` arguments too
-(the fact `call.positional`): each positional argument that is a literal, by its place from 0, with its value as
-written, up to the first argument the call unpacks (`*rest`), after which no place is known; the filter
-`passes-positional: <pattern>` holds of a call that passes a literal at a place the pattern matches, and
-`<pattern>=<text>` matches the value's text too: `read: method-call`, `keep: [{passes-positional: "0=50"}]` finds
-each `q.limit(50)`, and `passes-positional: "*"` any call passing a positional literal. A `call`
-carries its `name` too, the last name of its callee, so `named` and the target `name` apply to it (`keep: [{named:
-"get_*"}]`). A `call`, a `method-call` and a `construction` carry their `function` (the fact `call.function`): the
-name of the function of the top level, or of the method of a class of the top level, the call sits in, however deep
-(a call in a function nested in `claim` is in `claim`), empty at the top level of the file; `{function}` says it. A check carries `examples`: code it
-must find something in and code it must find nothing in, which `xarch profile check` runs, each example read as
-`check` reads a file of the app, with the language's marks of an interface and of an immutable record (so `keep:
-[interface]` and `keep: [immutable]` hold there as they do in the project).
+map, `{field: <field>, per: file | part | instance | all}`, it compares the files of each group as the counts group them
+(`all` the default), in the order of the files and then of the facts, and `{first}` says where the first of the two is,
+as `<file>:<line>`: `read: class`, `in: {part: domain}`, `unique: {field: name, per: instance}` finds each class of a
+module's domain named as one before it in the same module, and `unique: name` each class named as one anywhere in the
+app. Its findings are accepted under `accepted` as any other (`{file, name, why}`). The kind `file` carries `lines` (the
+fact `file.lines`), which the filter `longer-than: <n>` and the variable `{lines}` read: `read: file`, `keep:
+[{longer-than: 700}]`, `may_not: exist` finds each file over 700 lines. `must_not_reach` is the negation of
+`must_reach`, written the same way (`targets`, `through`, `through_only`): a file of the scope that reaches a target, by
+a kept fact of its own or through the files its links lead to however far, is a finding at the line of its first step,
+and `{chain}` says the way, each file a link leads to as a dotted name, then what matched (`app.store -> app.store.sql
+-> sqlalchemy`), the shortest found. An import of a name from a package file reaches that package file
+(`import-into-app` follows a name to its own file only when the name is a file), and the way then goes on through every
+file the package file imports, so a name the package only re-exports is followed, and so is anything else the package
+file imports. The kind `import-to-definition` reads each import as `import-into-app` does, but follows a name to the
+file that defines it: a name taken from a package file that takes it by an import of its own (`from .sql import Repo`,
+or `from .names import Title as Name`, the fact `import.aliases`) is followed to that module, and on through each
+package file that passes it on in turn, each followed once (two package files that pass a name to each other stop where
+the way comes back); it ends at the file the name then is, or at the module that defines it. A name the package file
+defines itself, an import of every name (`*`), and any other import are read as `import-into-app` reads them, and a
+module that is no package file is never followed. So `read: import`, `must_not_reach: {targets: [{package:
+[sqlalchemy]}], through: import-to-definition}` finds `from app.store import Repo` by `app.store.sql -> sqlalchemy` when
+the package only passes `Repo` on, and a file that takes another name from the same package reaches nothing through
+`sql.py`; the may-import rules read `import-into-app`, so a package file that is a part's way in keeps standing for its
+folder there. The kind `function` (a method too) carries its `parameters`, in the order its signature declares them,
+each with its name, its annotation as written and whether it has a default, and its `returns`, the return annotation as
+written (the facts `function.parameters` and `function.return_annotation`; an annotation is empty where the code writes
+none, or in a language that writes none, and then matches no pattern): the filters `has-parameter: <pattern>` (a
+parameter of that name), `parameter-has-default: <pattern>` (such a parameter, with a default), `parameter-annotated:
+<pattern>` (a parameter whose annotation matches) and `returns-annotated: <pattern>` read them, and `{parameters}` and
+`{returns}` say them: `keep: [{parameter-has-default: actor}]` finds each function that gives `actor` a default, `keep:
+[{returns-annotated: "*Row*"}]` each that returns a row. The kinds `call`, `method-call` and `construction` carry their
+`arguments` (the fact `call.keywords`): each keyword argument they pass, by name, with its value as written when it is a
+literal (`3`, `'x'`, `True`; a name or any other expression is no literal); the filter `passes: <pattern>` holds of a
+call that passes a keyword the pattern names, and `passes-literal: <pattern>` of one that passes it a literal,
+`<pattern>=<text>` matching the value's text too: `read: method-call`, `keep: [{passes-literal: skip_locked=True}]`
+finds each `.with_for_update(skip_locked=True)`. They carry their `positional` arguments too (the fact
+`call.positional`): each positional argument that is a literal, by its place from 0, with its value as written, up to
+the first argument the call unpacks (`*rest`), after which no place is known; the filter `passes-positional: <pattern>`
+holds of a call that passes a literal at a place the pattern matches, and `<pattern>=<text>` matches the value's text
+too: `read: method-call`, `keep: [{passes-positional: "0=50"}]` finds each `q.limit(50)`, and `passes-positional: "*"`
+any call passing a positional literal. A `call` carries its `name` too, the last name of its callee, so `named` and the
+target `name` apply to it (`keep: [{named: "get_*"}]`). A `call`, a `method-call` and a `construction` carry their
+`function` (the fact `call.function`): the name of the function of the top level, or of the method of a class of the top
+level, the call sits in, however deep (a call in a function nested in `claim` is in `claim`), empty at the top level of
+the file; `{function}` says it. A check carries `examples`: code it must find something in and code it must find nothing
+in, which `xarch profile check` runs, each example read as `check` reads a file of the app, with the language's marks of
+an interface and of an immutable record (so `keep: [interface]` and `keep: [immutable]` hold there as they do in the
+project).
 
 ```yaml
 checks:
@@ -643,9 +632,10 @@ checks:
 Its findings carry its id as their `rule`; `hints` may name it. The enforcement section lists each check of your own
 with how many facts it read, and one that read nothing (`reads nothing`), which passes for want of anything to check,
 fails `--strict`; one written under `may_not` is told that this is the clean state when what it keeps is only what may
-not be there, else to widen what it reads. A check whose words do not exist or do not apply where they are written (a filter it keeps, or that
-its links pass, must apply to every kind they read, or it would drop that kind whole), or that needs a fact the
-language's reader does not supply, is refused with every problem at once, each at its address (`checks.<id>.keep`).
+not be there, else to widen what it reads. A check whose words do not exist or do not apply where they are written (a
+filter it keeps, or that its links pass, must apply to every kind they read, or it would drop that kind whole), or that
+needs a fact the language's reader does not supply, is refused with every problem at once, each at its address
+(`checks.<id>.keep`).
 
 A check may accept findings one by one, each with a reason, under `accepted`: a list of `{file, why}`, each naming a
 file by its path below the app (`tests/<path>` for one below the tests root) and, if need be, the finding by the value
@@ -678,13 +668,13 @@ xarch profile explain parts.holds --rule   # the rules a key of your profile exp
 
 `check` reads only the files the profile governs: a file in a part, or a package file of a folder of the layout. A file
 anywhere else is never read and is listed as `ungoverned` in the enforcement section; extra top-level folders and files
-at the app root are ignored unless the profile switches on `closed-tree`, as both bundled profiles do. A folder that is not the app's source at all
-is declared under `excluded`, and then no check looks at it. Extra files and subfolders inside a known part belong to
-that part. A part written as a package file (`application/__init__.py`) is that one file: a file or folder beside it
-that the layout does not name belongs to the part around its folder, if there is one, else to no part, and
-`closed-tree` reports it. Before 0.4.0 such a part took every loose file of its folder: a check on it that relied on
-them (`where: [not package-file]`) now keeps nothing, and its flagged example fails `xarch profile check`; drop the
-check, or rewrite it for the part that now holds those files.
+at the app root are ignored unless the profile switches on `closed-tree`, as both bundled profiles do. A folder that is
+not the app's source at all is declared under `excluded`, and then no check looks at it. Extra files and subfolders
+inside a known part belong to that part. A part written as a package file (`application/__init__.py`) is that one file:
+a file or folder beside it that the layout does not name belongs to the part around its folder, if there is one, else to
+no part, and `closed-tree` reports it. Before 0.4.0 such a part took every loose file of its folder: a check on it that
+relied on them (`where: [not package-file]`) now keeps nothing, and its flagged example fails `xarch profile check`;
+drop the check, or rewrite it for the part that now holds those files.
 
 Every violation names its rule id, says what was found and, on a `fix:` line, what to do. The ids, with the profile key
 that switches or configures each (`-` for none: the rule is always on):
@@ -827,39 +817,39 @@ check's `accepted` accepts a finding also has `"accepted_findings"` in `enforcem
 (`checks.<id>.accepted`, `structure.accepted`, `tiers.<tier>.accepted`, `counterparts.<id>.accepted`,
 `cycles.accepted`, `cycles.left_out`).
 
-- `ok`: no violation (of the paths given, for a partial check), and with `--strict` no enforcement finding either; it agrees with the exit code. `strict`:
-  whether `--strict` was given. `profile`: the profile in force, a bundled name or a path, as selected.
+- `ok`: no violation (of the paths given, for a partial check), and with `--strict` no enforcement finding either; it
+  agrees with the exit code. `strict`: whether `--strict` was given. `profile`: the profile in force, a bundled name or
+  a path, as selected.
 - `violations`: sorted by `file`, then `line` (a whole-file or folder violation, `line: null`, first), then `rule`.
-  `file` is the path the text output prints; `message` the sentence it prints after the path; `fix` what to do about
-  it, always a non-empty string (a violation cannot be made without one); `hint` the profile's own advice for the
-  rule, else `null`. `rule` is one of: `may-import`, `libraries`, `never-use`, `tiers` (a test's imports, or a test in
-  no tier), `types-only`, `cycles`, `package-only`, `scenario-coverage`, `no-comments`, `stand-ins`, `closed-tree`,
-  `must-import`, `no-duplicates`, `no-twins`, `dead-code`, `pass-through`, `holds`, `immutable` (these three never a
-  violation, only a weak item), `no-callbacks`, `names`, `built-by`, `private-imports`, `shared`, `structure`,
-  `test-tree`, `counterpart`, and `syntax` (a file that does not parse, or cannot be read as UTF-8 text), or the id of a check the
-  profile writes itself. An import line that takes several names a part may not import is one `may-import`
-  violation, its `message` listing them (or the places it may not import), so the violations count lines, not
-  names.
-- `enforcement`: every key always present, empty when there is nothing to report. `profile.looser` items are
-  `{"key", "part", "what", "sentence"}` with `key` one of `imports.may`, `imports.may.types_only`, `imports.libraries`,
-  `uses.never`, `untested`, `optional`, `imports.accepted`, `imports.types_only`, `imports.also`, `uses.apply_never`, `testing.skips`, `testing.shared`,
-  `fakes.tiers`, `files.pinned`, `reserved`, `imports.must`, `litmus`, `known`, `entry_points`, `checks.accepted`, `structure.accepted`, `tiers.accepted`, `counterparts.accepted`, `translated` (the `sentence` names the full address, such as
-  `parts.kernel.imports.may`); `excluded` items
-  `{"folder", "reason"}`; `known` items `{"file", "line", "name"}`, each public name `guards.dead-code.known` accepts
-  as only the tests'; `entry_points` items `{"file", "line", "name"}`, each public name
-  `guards.dead-code.entry_points` declares something outside the app calls; `translated` items `{"file", "line", "function", "built", "other"}`, each pair of classes
+  `file` is the path the text output prints; `message` the sentence it prints after the path; `fix` what to do about it,
+  always a non-empty string (a violation cannot be made without one); `hint` the profile's own advice for the rule, else
+  `null`. `rule` is one of: `may-import`, `libraries`, `never-use`, `tiers` (a test's imports, or a test in no tier),
+  `types-only`, `cycles`, `package-only`, `scenario-coverage`, `no-comments`, `stand-ins`, `closed-tree`, `must-import`,
+  `no-duplicates`, `no-twins`, `dead-code`, `pass-through`, `holds`, `immutable` (these three never a violation, only a
+  weak item), `no-callbacks`, `names`, `built-by`, `private-imports`, `shared`, `structure`, `test-tree`, `counterpart`,
+  and `syntax` (a file that does not parse, or cannot be read as UTF-8 text), or the id of a check the profile writes
+  itself. An import line that takes several names a part may not import is one `may-import` violation, its `message`
+  listing them (or the places it may not import), so the violations count lines, not names.
+- `enforcement`: every key always present, empty when there is nothing to report. `profile.looser` items are `{"key",
+  "part", "what", "sentence"}` with `key` one of `imports.may`, `imports.may.types_only`, `imports.libraries`,
+  `uses.never`, `untested`, `optional`, `imports.accepted`, `imports.types_only`, `imports.also`, `uses.apply_never`,
+  `testing.skips`, `testing.shared`, `fakes.tiers`, `files.pinned`, `reserved`, `imports.must`, `litmus`, `known`,
+  `entry_points`, `checks.accepted`, `structure.accepted`, `tiers.accepted`, `counterparts.accepted`, `translated` (the
+  `sentence` names the full address, such as `parts.kernel.imports.may`); `excluded` items `{"folder", "reason"}`;
+  `known` items `{"file", "line", "name"}`, each public name `guards.dead-code.known` accepts as only the tests';
+  `entry_points` items `{"file", "line", "name"}`, each public name `guards.dead-code.entry_points` declares something
+  outside the app calls; `translated` items `{"file", "line", "function", "built", "other"}`, each pair of classes
   `no-twins` accepts as a translation (`guards.no-twins.translated`): the function that names both, where it is, the
-  class its file builds and the other; `init_files` items `{"file", "state"}`, `state` `missing` or
-  `changed`; `skipped.at` and `dynamic.at` items `{"file", "line"}`; `unresolved` items `{"file", "line", "written",
-  "why"}`, each import the reader could not follow, at its first line, with the module as the source writes it and
-  why, when its reader says more than that it found no file (`null` otherwise; a TypeScript settings file that cannot
-  be followed, named); `weak` items
-  `{"rule", "file", "line", "message", "fix"}` (`fix` is `null` for a weak check that has none); `approximate` items
-  `{"key", "fact", "note"}`; `strict_failures` items `{"key", "detail"}`, `key` one of `guards_off`, `ungoverned`,
-  `init_files`, `skipped`, `dynamic`, `unresolved`, `weak`, `approximate`, `vacuous` (a check of the profile's own
-  that read nothing, or a counterpart whose `for` matches nothing), `litmus` (a part redefined without the litmus its compared profile gives it), `baseline` (a
-  baseline that records more than is found). `strict_failures`
-  is filled whether or not `--strict` was given: it is what `--strict` fails on.
+  class its file builds and the other; `init_files` items `{"file", "state"}`, `state` `missing` or `changed`;
+  `skipped.at` and `dynamic.at` items `{"file", "line"}`; `unresolved` items `{"file", "line", "written", "why"}`, each
+  import the reader could not follow, at its first line, with the module as the source writes it and why, when its
+  reader says more than that it found no file (`null` otherwise; a TypeScript settings file that cannot be followed,
+  named); `weak` items `{"rule", "file", "line", "message", "fix"}` (`fix` is `null` for a weak check that has none);
+  `approximate` items `{"key", "fact", "note"}`; `strict_failures` items `{"key", "detail"}`, `key` one of `guards_off`,
+  `ungoverned`, `init_files`, `skipped`, `dynamic`, `unresolved`, `weak`, `approximate`, `vacuous` (a check of the
+  profile's own that read nothing, or a counterpart whose `for` matches nothing), `litmus` (a part redefined without the
+  litmus its compared profile gives it), `baseline` (a baseline that records more than is found). `strict_failures` is
+  filled whether or not `--strict` was given: it is what `--strict` fails on.
 - A refusal (exit 2: an unknown or invalid profile, a missing folder) prints `{"ok": false, "error": "<reason>"}` on
   stdout, so a caller always gets JSON. Only an error in the command line itself (an unknown option, a `--format`
   that is neither `text` nor `json`) is typer's usage message on stderr.
@@ -891,39 +881,48 @@ enforcement
 - `profile`: the bundled name, or the custom file's path, the profile it is compared with, why (`--against`, the one
   `--against` names for the run, which compares a bundled profile too: `web (bundled; compared with cli, --against;
   match 89%)`; else `based_on`, the one its `based_on` names, else `closest`, the one of highest match, the first by
-  name on a tie) and the match:
-  the share of what `check` reads under either profile (each part, each key a part, a tier or the profile writes, each
-  guard switched on) that has a counterpart in the other. Parts pair by name, then by layout path, and tiers by name,
-  then by subject; a part or tier that pairs with none has no counterpart, nor does any key it holds. A match below
-  75% is low and says so on a `match:` line under this one, with why; `profile check` shows the counts. One no part
-  pairs with is no candidate, and with none left nothing is compared. In JSON, `enforcement.profile.compared_with`
-  holds the same object as `profile check`'s (`null` when nothing is compared). `--strict` with `--against` is
-  refused (exit 2): `--strict` judges the profile against its baseline, which `--against` leaves as it is, so the
-  violations and `strict_failures` are the same with it and without it. When `based_on` is the path of a profile file, `--strict` rests on a bundled profile, its anchor: the bundled profile the chain of files ends on, else the bundled profile closest to its last file, else none. The line says it, `mine.yaml (custom; compared with ../team.yaml, based_on; match 92%; --strict rests on cli)` (`--strict rests on no bundled profile` with none), and `compared_with.anchor` holds it in JSON: a bundled name, or `null` (with `--against`, and for a profile compared with a bundled one it is that one). A guard left off is excused only when the anchor and every file of the chain leave it off too, and a part fails `litmus` when it does not keep the litmus that the path file gives the part it pairs with there, or that the anchor gives the part it pairs with in the anchor, kept the same way in both (no litmus, or none of the entries of a list): a file of one's own can tighten `--strict`, never loosen it. `guards off` lists every guard xarch has that the profile does not switch on, for a bundled profile
-  too; one of them, `package-only`, is switched on by a part's `package_only: true` rather than under `guards`, and the
-  line names that key. For a custom file, each way it is looser than the one it is compared with, compared only on
-  the parts and tiers that pair (a part renamed in place is still compared, under its own name): a target added to a part's `imports.may`, a `types_only` mark dropped from an entry of it, an outside package
-  added to its `imports.libraries` (or `everything`), a name of its `uses.never` list no entry covers any more, a part newly `untested`, a part newly `optional`, a part dropped from a tier's
-  `imports.types_only`, a target added to a tier's `imports.also`, a tier no longer `uses.apply_never`, a name dropped from `testing.skips`, a `files` entry no longer
-  `pinned`, a target added to a part's `imports.must` or the key dropped, a part redefined without the `litmus` the
-  other gives it, a public name `guards.dead-code.known` accepts that the other's does not, a public name
-  `guards.dead-code.entry_points` declares that the other's does not, a part
+  name on a tie) and the match: the share of what `check` reads under either profile (each part, each key a part, a tier
+  or the profile writes, each guard switched on) that has a counterpart in the other. Parts pair by name, then by layout
+  path, and tiers by name, then by subject; a part or tier that pairs with none has no counterpart, nor does any key it
+  holds. A match below 75% is low and says so on a `match:` line under this one, with why; `profile check` shows the
+  counts. One no part pairs with is no candidate, and with none left nothing is compared. In JSON,
+  `enforcement.profile.compared_with` holds the same object as `profile check`'s (`null` when nothing is compared).
+  `--strict` with `--against` is refused (exit 2): `--strict` judges the profile against its baseline, which `--against`
+  leaves as it is, so the violations and `strict_failures` are the same with it and without it. When `based_on` is the
+  path of a profile file, `--strict` rests on a bundled profile, its anchor: the bundled profile the chain of files ends
+  on, else the bundled profile closest to its last file, else none. The line says it, `mine.yaml (custom; compared with
+  ../team.yaml, based_on; match 92%; --strict rests on cli)` (`--strict rests on no bundled profile` with none), and
+  `compared_with.anchor` holds it in JSON: a bundled name, or `null` (with `--against`, and for a profile compared with
+  a bundled one it is that one). A guard left off is excused only when the anchor and every file of the chain leave it
+  off too, and a part fails `litmus` when it does not keep the litmus that the path file gives the part it pairs with
+  there, or that the anchor gives the part it pairs with in the anchor, kept the same way in both (no litmus, or none of
+  the entries of a list): a file of one's own can tighten `--strict`, never loosen it. `guards off` lists every guard
+  xarch has that the profile does not switch on, for a bundled profile too; one of them, `package-only`, is switched on
+  by a part's `package_only: true` rather than under `guards`, and the line names that key. For a custom file, each way
+  it is looser than the one it is compared with, compared only on the parts and tiers that pair (a part renamed in place
+  is still compared, under its own name): a target added to a part's `imports.may`, a `types_only` mark dropped from an
+  entry of it, an outside package added to its `imports.libraries` (or `everything`), a name of its `uses.never` list no
+  entry covers any more, a part newly `untested`, a part newly `optional`, a part dropped from a tier's
+  `imports.types_only`, a target added to a tier's `imports.also`, a tier no longer `uses.apply_never`, a name dropped
+  from `testing.skips`, a `files` entry no longer `pinned`, a target added to a part's `imports.must` or the key
+  dropped, a part redefined without the `litmus` the other gives it, a public name `guards.dead-code.known` accepts that
+  the other's does not, a public name `guards.dead-code.entry_points` declares that the other's does not, a part
   `guards.no-twins.translated` lists that the other's does not, a line under `evals.placement.lines` set below the
   other's, an entry of `review.never` or `review.mask` the other holds and this one drops, a kind a part's `holds`
   allows that the other's does not (`classes` allowing `records` and `exceptions` too), a setting of a kind it holds
   dropped or widened (`names`, `immutable`, `built_by`, compared kind by kind on the settings the part holds each kind
-  to, for a kind either lists), a part's `shared` dropped or lowered, a tier's `imports.must` dropped or a part added
-  to it, a tier no longer `plain_tables`, `testing.beside` set where the other leaves it out, an entry of
-  `testing.shared` the other does not share, a tier `fakes.tiers` lists that the other's does not, and an entry of a
-  part's `imports.accepted` (a file and what it imports) the other's part does not hold, and an entry of a check's
-  `accepted` (a file, and the variables it names) the other's check of the same id does not hold, and an entry of
+  to, for a kind either lists), a part's `shared` dropped or lowered, a tier's `imports.must` dropped or a part added to
+  it, a tier no longer `plain_tables`, `testing.beside` set where the other leaves it out, an entry of `testing.shared`
+  the other does not share, a tier `fakes.tiers` lists that the other's does not, and an entry of a part's
+  `imports.accepted` (a file and what it imports) the other's part does not hold, and an entry of a check's `accepted`
+  (a file, and the variables it names) the other's check of the same id does not hold, and an entry of
   `structure.accepted` (a path) the other does not hold, and an entry of a tier's `accepted` (a file, and what it
   imports) the other's tier does not hold, and an entry of a counterpart's `accepted` or of `cycles.accepted` or
   `cycles.left_out` the other does not hold, a counterpart the other writes that this one drops (by id), and an
-  `evals.placement.yes_line` other than the other's (written, or 0.5 when it is left out).
-  Stricter differences, new parts, the layout and the guards' other parameters are not compared. This comparison is
-  information: the profile defines the architecture, so how it differs from another is no finding for `--strict`, but
-  for a litmus dropped, which leaves a part's code no question to be placed by.
+  `evals.placement.yes_line` other than the other's (written, or 0.5 when it is left out). Stricter differences, new
+  parts, the layout and the guards' other parameters are not compared. This comparison is information: the profile
+  defines the architecture, so how it differs from another is no finding for `--strict`, but for a litmus dropped, which
+  leaves a part's code no question to be placed by.
 - `ungoverned`: the app's source files in no part and no folder of the layout (what `closed-tree` would report),
   which no check reads, counted with their top folders.
 - `excluded`: each folder the profile's `excluded` key leaves out, with its reason; no check reads a file below it,
@@ -958,14 +957,14 @@ enforcement
   maps) the reader found no file or folder for, at its first line, with the module as written, one line each, and
   after it why when the reader says more than that it found no file (a TypeScript settings file that cannot be
   followed, by its path from the project folder, and why); the import rules cannot see what it names.
-- `weak`, met to the letter only, never a violation: a fake `<prefix><Port>` that defines in its own body (methods,
-  or names its body or `self.` assigns) less than every port of its name declares; and a `Result` variant that no
-  row covers, credited only to standalone tests that name it and hold no `assert`; a method `pass-through` finds; a
-  class or function `holds` finds where its part does not hold that kind, and a class `immutable` finds mutable; a
-  file `dead-code`'s `untested` finds no test of its tier reaches, a name its `tests_only` finds only the tests use,
-  and an entry of `guards.dead-code.known` or `guards.dead-code.entry_points` that no longer holds; and a finding of a check of the profile's own
-  whose `mode` is `list`. None of them changes the exit code of a plain `check`; each fails `--strict`, which the
-  guard test runs. A weak check that has a fix shows it on an indented `fix:` line under its own.
+- `weak`, met to the letter only, never a violation: a fake `<prefix><Port>` that defines in its own body (methods, or
+  names its body or `self.` assigns) less than every port of its name declares; and a `Result` variant that no row
+  covers, credited only to standalone tests that name it and hold no `assert`; a method `pass-through` finds; a class or
+  function `holds` finds where its part does not hold that kind, and a class `immutable` finds mutable; a file
+  `dead-code`'s `untested` finds no test of its tier reaches, a name its `tests_only` finds only the tests use, and an
+  entry of `guards.dead-code.known` or `guards.dead-code.entry_points` that no longer holds; and a finding of a check of
+  the profile's own whose `mode` is `list`. None of them changes the exit code of a plain `check`; each fails
+  `--strict`, which the guard test runs. A weak check that has a fix shows it on an indented `fix:` line under its own.
 - `approximate`: each key the profile sets whose check reads a fact the language's reader supplies only partly, as
   its data file grades it (`supplies`), with what the reader misses: the check runs, and may miss what it looks for.
   A key whose check reads a fact the language does not supply at all is refused when the profile loads, naming the
@@ -974,13 +973,13 @@ enforcement
 
 Without `--strict` the section never changes the exit code. `--strict` fails (exit 1) on every finding listed in
 `strict_failures`: what the profile in force leaves unenforced or unseen: each guard left off that the bundled profile
-in force, or the one a custom profile is compared with, does not also leave off (with no profile to compare with,
-every guard left off); each ungoverned file; each missing or changed init file; each skip; each dynamic import; each
-unresolved import; each weak finding; each approximate key; each check of the profile's own and each counterpart
-that reads nothing; each part that keeps no litmus, or no entry of the litmus list, the compared profile (or the
-anchor of a chain of profile files) gives it; and a baseline that records more than is found. The violations a
-baseline holds back are not failed on. The text lists them after the section, under `strict:`. The guard test `init` writes runs `check --strict` (see
-[Project files](#project-files)): a fresh project of either bundled profile has no such finding.
+in force, or the one a custom profile is compared with, does not also leave off (with no profile to compare with, every
+guard left off); each ungoverned file; each missing or changed init file; each skip; each dynamic import; each
+unresolved import; each weak finding; each approximate key; each check of the profile's own and each counterpart that
+reads nothing; each part that keeps no litmus, or no entry of the litmus list, the compared profile (or the anchor of a
+chain of profile files) gives it; and a baseline that records more than is found. The violations a baseline holds back
+are not failed on. The text lists them after the section, under `strict:`. The guard test `init` writes runs `check
+--strict` (see [Project files](#project-files)): a fresh project of either bundled profile has no such finding.
 
 ## Adopting xarch on existing code: `xarch baseline write`
 
@@ -1102,18 +1101,19 @@ tested by:       unit tier: tests/modules/documents/adapters/test_db_document_re
 ```
 
 For a path in the app: its part and the instance of its repeating folder, the part's role and litmus test, what it may
-import (its `imports.may`, in the words of the docs' rules table), the outside packages it may import (`imports.libraries`: `none`,
-a list, or `any outside package`), the names it never uses (`never uses`, from its `uses.never`), and the tier that
-tests it with the file its test would be in (a part that is one file, such as a controller, has its test by use case:
-`test_<use case>.py`; a part no tier tests says why). A path in no part is `ungoverned`, with the parts near it (those
-below the nearest folder of the layout that holds it) and whether `closed-tree` is on; a folder of the layout that no
-part claims is `structure`. A path in the project but outside the app and its tests is ungoverned too.
+import (its `imports.may`, in the words of the docs' rules table), the outside packages it may import
+(`imports.libraries`: `none`, a list, or `any outside package`), the names it never uses (`never uses`, from its
+`uses.never`), and the tier that tests it with the file its test would be in (a part that is one file, such as a
+controller, has its test by use case: `test_<use case>.py`; a part no tier tests says why). A path in no part is
+`ungoverned`, with the parts near it (those below the nearest folder of the layout that holds it) and whether
+`closed-tree` is on; a folder of the layout that no part claims is `structure`. A path in the project but outside the
+app and its tests is ungoverned too.
 
-For a path in the tests: its tier, the part its folder mirrors, what it may import (the per-part rule: that part and what
-it may import), whether it may import the fakes, the parts it may use as types only, what the tier proves and may touch,
-its litmus test, and the one folder it may import test code from (and the shared test code, under `testing.shared`). A
-test that lies in no tier says so (`note`); a file
-below the fakes' folder is a `fake`, any other file that is no test a `support` file.
+For a path in the tests: its tier, the part its folder mirrors, what it may import (the per-part rule: that part and
+what it may import), whether it may import the fakes, the parts it may use as types only, what the tier proves and may
+touch, its litmus test, and the one folder it may import test code from (and the shared test code, under
+`testing.shared`). A test that lies in no tier says so (`note`); a file below the fakes' folder is a `fake`, any other
+file that is no test a `support` file.
 
 Exit 0 for every path inside the project, placed or not; 2 for a path outside it or a profile that cannot be used (with
 `--format json`, `{"ok": false, "error": "..."}`, as `check` does).
@@ -1149,18 +1149,18 @@ be added, an existing one keeps its name and meaning. A field that does not appl
 
 - `kind`: `part`, `structure`, `ungoverned`, `test`, `fake` or `support`. `path` is relative to the folder holding the
   app folder; `exists` says whether it is there now.
-- `part`: for `part`, the part the path lies in; for a `test`, the part it mirrors; else null. `instance` is empty when the part is not in a
-  repeating folder; `singular` is the word of the folder the part lies in (for a part outside them, the profile's word
-  when it has only one). Its `litmus`, and the tier's, is the text the profile writes, or, for a litmus written as a
-  list, the list of its entries, each `{"ask", "label", "mode"}`.
+- `part`: for `part`, the part the path lies in; for a `test`, the part it mirrors; else null. `instance` is empty when
+  the part is not in a repeating folder; `singular` is the word of the folder the part lies in (for a part outside them,
+  the profile's word when it has only one). Its `litmus`, and the tier's, is the text the profile writes, or, for a
+  litmus written as a list, the list of its entries, each `{"ask", "label", "mode"}`.
 - `may_import`: one item per target of the part's rule (for a test: of the part it mirrors and of what that may import):
   `scope` is `own` (the same instance), `any` (any instance) or `none`; `folder` is the part as the docs name it, `path`
-  its folder below the project root, with `<module>` (the word in the profile's paths) for an instance that is not fixed.
-  `may_import_text` says the same in words; `libraries` is the list of outside packages, null when the profile does
-  not check them; `never_uses` the dotted names the part never uses (its `uses.never`).
-- `tier`: for a `part`, the tier that tests it (null when none does, and `untested` then says why); for a test, its tier.
-  `tested_in`: for a `part`, the test folder and the file (`file` is empty when the path is a folder or no source file,
-  a pattern for a use case's test).
+  its folder below the project root, with `<module>` (the word in the profile's paths) for an instance that is not
+  fixed. `may_import_text` says the same in words; `libraries` is the list of outside packages, null when the profile
+  does not check them; `never_uses` the dotted names the part never uses (its `uses.never`).
+- `tier`: for a `part`, the tier that tests it (null when none does, and `untested` then says why); for a test, its
+  tier. `tested_in`: for a `part`, the test folder and the file (`file` is empty when the path is a folder or no source
+  file, a pattern for a use case's test).
 - `nearest`: for `structure` and `ungoverned`, the parts near it: `{"part", "folder", "path"}`. `closed_tree`: for
   `ungoverned`, whether `closed-tree` is on (that is, whether `xarch check` reports the file), else null.
 - `test`: for `test`, `fake` and `support`: `{"may_use_fakes", "fakes_path", "types_only", "code_from"}`, whether it
@@ -1182,28 +1182,29 @@ calibration record, so a project runs `xarch review calibrate` once and commits 
 bundled profiles' own doc examples by the real model (`jev-1.14.0`, 2026-11-17), placement passed for 3 of the 12 parts
 of the `cli` profile and 5 of the 12 of the `web` profile, and a part whose examples disagree is read but never marked
 doubtful. Since 0.1.1 the litmus texts of eight parts say more exactly what decides a case, eight short example files
-show it in their code, and every comment is cut from what is sent, so no comment can tell the model the answer;
-measured again with the same model, placement passes for all 12 parts of both profiles, in each of five runs that asked every
-example afresh. Across them the weakest example read 0.43 on its own part and none read above 0.27 on another, against
-a line of 0.30. A later measurement (26 Nov 2026, jev-1.14.0, the bundled `cli` profile) no longer holds that last claim:
+show it in their code, and every comment is cut from what is sent, so no comment can tell the model the answer; measured
+again with the same model, placement passes for all 12 parts of both profiles, in each of five runs that asked every
+example afresh. Across them the weakest example read 0.43 on its own part and none read above 0.27 on another, against a
+line of 0.30. A later measurement (26 Nov 2026, jev-1.14.0, the bundled `cli` profile) no longer holds that last claim:
 the model's answers vary between runs, the example `modules/documents/domain/values.py` reads between 0.25 and 0.38 on
 `kernel` and so sometimes crosses the line (`cli` reads 11 of 12 parts; `web` stays at 12 of 12, at most 0.27), and the
 adapter example `modules/documents/adapters/moderation_content_review.py` reads 0.21 to 0.33 on `controller`. This is a
 known limit of the bundled `cli` profile's placement example set, not a defect of the checks: four rewordings of the
 kernel litmus did not pass twice, and a hand-set `lines: {kernel: 0.5}` fixes `kernel` but then `controller` crosses in
 2 of 3 runs. A part's own line under `evals.placement.lines` is the documented knob, and a part that reads low usually
-means its litmus does not describe its files. That is a sanity check of the litmus texts against 27 short examples, not a
-measure of how often a reading of your code is right.
+means its litmus does not describe its files. That is a sanity check of the litmus texts against 27 short examples, not
+a measure of how often a reading of your code is right.
 
 `review` is a second, advisory command, apart from `check`: it never runs inside `check`, never changes what `check`
 finds or its exit code, and a review of files never exits 1 (`review calibrate` exits 1 when an eval fails its
-examples). For each file chosen it asks a decision model which part of the profile the
-file belongs in, with every part's litmus test (its role, for a part with none) as the options, and prints the
-model's reading, ranked: a file whose probability on the part it sits in is below that part's line (0.3, unless the
-profile sets the part's own under `evals.placement.lines`) reads as **doubtful here**. That says some of the file's content may not fit its part (all of it, a function of it, or none), and is a reason to read the file against its part's litmus, not a finding: in
-trials, about 7 to 10% of well-placed files read as doubtful, and about 1 in 2 to 1 in 3 doubtful files was really
-misplaced. The text output names no other part but those its part is read alike with and those ruled out of its
-answer (below); the JSON gives the probability on every part.
+examples). For each file chosen it asks a decision model which part of the profile the file belongs in, with every
+part's litmus test (its role, for a part with none) as the options, and prints the model's reading, ranked: a file whose
+probability on the part it sits in is below that part's line (0.3, unless the profile sets the part's own under
+`evals.placement.lines`) reads as **doubtful here**. That says some of the file's content may not fit its part (all of
+it, a function of it, or none), and is a reason to read the file against its part's litmus, not a finding: in trials,
+about 7 to 10% of well-placed files read as doubtful, and about 1 in 2 to 1 in 3 doubtful files was really misplaced.
+The text output names no other part but those its part is read alike with and those ruled out of its answer (below); the
+JSON gives the probability on every part.
 
 The order of the options moves a probability only near the line, so a file whose first answer falls within 0.15 of its
 part's line is asked again in two other orders (the options rotated by a third and by two thirds; one other order for
@@ -1222,31 +1223,30 @@ fewer than 3 files read is said to be too few to say anything of. A part with at
 quarter of those read, gets a note: that usually means its litmus does not describe its files, so read the litmus
 (`xarch where` on one of its files) before the files, and only if both are right set the part's own line (below).
 
-**What leaves the machine, and when.** The decision model is TypeSafe's (`https://api.typesafe.ai`), asked as the
-model `jev-1.14.0`, pinned. Review sends whenever `TYPESAFE_API_KEY` is set in the environment: **the key alone allows
-it**, so a key set for another purpose (a shell profile, a CI secret) starts sending the first time `xarch review` runs
+**What leaves the machine, and when.** The decision model is TypeSafe's (`https://api.typesafe.ai`), asked as the model
+`jev-1.14.0`, pinned. Review sends whenever `TYPESAFE_API_KEY` is set in the environment: **the key alone allows it**,
+so a key set for another purpose (a shell profile, a CI secret) starts sending the first time `xarch review` runs
 without `--dry-run` or `--offline`. With no key set, a review that would send refuses (exit 2): "no key: set
-TYPESAFE_API_KEY, or run --dry-run to see what would be sent, or --offline to use cached answers only". The key is
-read without the whitespace around it, and one of whitespace alone is no key; a key holding a character a request
-header cannot carry (a line break inside it, a control character, a letter outside ASCII) refuses a review or a
-calibration that would send, before anything is sent (exit 2), in a sentence that holds none of it; it blocks no run
-that sends nothing: `--dry-run` says the key is set but cannot be used, and why, and `--offline` runs as usual. What is sent
-is, for each file judged whose answer is not cached, its masked text (below) and the question; the key travels as the
-`Authorization` header only, with `User-Agent: xarch`; a redirect is never followed, so the key goes to that one
-place. The key is never printed, logged, cached or written. Nothing
-else of the project is sent: no path, no file name, no project name, no git data, no telemetry.
+TYPESAFE_API_KEY, or run --dry-run to see what would be sent, or --offline to use cached answers only". The key is read
+without the whitespace around it, and one of whitespace alone is no key; a key holding a character a request header
+cannot carry (a line break inside it, a control character, a letter outside ASCII) refuses a review or a calibration
+that would send, before anything is sent (exit 2), in a sentence that holds none of it; it blocks no run that sends
+nothing: `--dry-run` says the key is set but cannot be used, and why, and `--offline` runs as usual. What is sent is,
+for each file judged whose answer is not cached, its masked text (below) and the question; the key travels as the
+`Authorization` header only, with `User-Agent: xarch`; a redirect is never followed, so the key goes to that one place.
+The key is never printed, logged, cached or written. Nothing else of the project is sent: no path, no file name, no
+project name, no git data, no telemetry.
 
 It reads only the files it is given, and refuses (exit 2) when none is: name them as paths (a folder stands for the
-source files below it), pipe a list with `--files-from -` (one path per line, such as
-`git diff --name-only main | xarch review --files-from -`), or take every file of the app with `--all`
-(alone). A path is read as `xarch where` reads one; one outside the project is refused. Of the files found, a source
-file of the app in a part, that parses and holds from 800 to 200,000 characters, is judged; every other is listed as
-left out, with why (not there, no source file, a test, outside the app folder, excluded, in no part, held back by
-`review.never`, does not parse, too small, too large (over 200,000 characters: never sent, `--dry-run` included), a
-link to a file outside the app or to no source file). A file reached
-through a link, or through a linked folder, is read only when the file it is lies in the app folder once every link is
-followed, and is a source file of the app's language. A run judges at most `--max-files` files (50, or 20 with `--pieces`); past
-that it refuses, naming how many it chose.
+source files below it), pipe a list with `--files-from -` (one path per line, such as `git diff --name-only main | xarch
+review --files-from -`), or take every file of the app with `--all` (alone). A path is read as `xarch where` reads one;
+one outside the project is refused. Of the files found, a source file of the app in a part, that parses and holds from
+800 to 200,000 characters, is judged; every other is listed as left out, with why (not there, no source file, a test,
+outside the app folder, excluded, in no part, held back by `review.never`, does not parse, too small, too large (over
+200,000 characters: never sent, `--dry-run` included), a link to a file outside the app or to no source file). A file
+reached through a link, or through a linked folder, is read only when the file it is lies in the app folder once every
+link is followed, and is a source file of the app's language. A run judges at most `--max-files` files (50, or 20 with
+`--pieces`); past that it refuses, naming how many it chose.
 
 The text a file is judged by is its own, masked: every comment is cut, since it says what its writer thought of the
 code, often where it belongs, which the code itself does not; what a comment is, the language's reader says (a `#`
@@ -1266,11 +1266,12 @@ into pieces (a class over 4,000, a piece under 200) and which pieces are judged 
 text sent, masked, which is the number of characters a request shows.
 
 `--dry-run` sends nothing and needs no key. It opens with what leaves the machine, to whom, and whether the key is set
-now (and when it is set but cannot be used, why), then prints the question once (it is the same for every file), the masks in force, and each file judged with the
-exact text it would send (in text, each character a terminal would not show as itself, such as an escape or a form
-feed, written as its code, `\x1b`; the JSON holds the text as it is) and how many characters that text holds, marked when its answer is in the cache already (it would not be sent). It ends with the
-characters in all and about how many tokens they make (one for every four characters), and how many more requests a
-file near its line may cost (its other orders, which a dry run cannot know it will need).
+now (and when it is set but cannot be used, why), then prints the question once (it is the same for every file), the
+masks in force, and each file judged with the exact text it would send (in text, each character a terminal would not
+show as itself, such as an escape or a form feed, written as its code, `\x1b`; the JSON holds the text as it is) and how
+many characters that text holds, marked when its answer is in the cache already (it would not be sent). It ends with the
+characters in all and about how many tokens they make (one for every four characters), and how many more requests a file
+near its line may cost (its other orders, which a dry run cannot know it will need).
 
 Answers are kept in `.xarch/cache/review/` in the project's root (the folder holding the app folder), one JSON file
 per question, named by a hash of the model asked, the masked text and the question; each holds the model version
@@ -1299,16 +1300,18 @@ never compared; the reading says which was used. `--dry-run --pieces` lists each
 with its name, kind and lines, and the exact text it would send.
 
 Exit codes: 0 when the review ran to the end, whatever it read (doubtful files are not failures); 2 when it refused
-before sending anything (no selection, `--all` with paths, `--all --pieces`, `--dry-run` with `--offline`,
-`--context` without `--pieces`, over `--max-files`, an app folder that is not there, no key or one that cannot be used, a path outside the project, a profile that cannot be used, a `--files-from` list that is not UTF-8, a
-cache folder that cannot keep answers, a record that cannot be read), or when what it got cannot be written; 3 when some file or piece judged has no answer: not cached under `--offline`; refused by the
-decision model as that request's own fault (malformed, too large, a field it cannot accept), after which the rest is
-still sent; or the decision model failed otherwise (unreachable, a timeout or rate-limited after retries, a key
-refused, the service erroring), after which nothing more is sent. What was answered is printed, the rest is listed as
-unanswered with why and the decision model's words (for a request refused alone, under it), and the answers already
-kept stay kept. `review calibrate` does the same with its examples. When the reader of the output goes early (`| head`), the rest of the output is dropped quietly and the
-exit code is still the run's own, for every command. A path written `./calibrate` (or `calibrate/`) is a path to
-review, not the word `calibrate`.
+before sending anything (no selection, `--all` with paths, `--all --pieces`, `--dry-run` with `--offline`, `--context`
+without `--pieces`, over `--max-files`, an app folder that is not there, no key or one that cannot be used, a path
+outside the project, a profile that cannot be used, a `--files-from` list that is not UTF-8, a cache folder that cannot
+keep answers, a record that cannot be read), or when what it got cannot be written; 3 when some file or piece judged has
+no answer: not cached under `--offline`; refused by the decision model as that request's own fault (malformed, too
+large, a field it cannot accept), after which the rest is still sent; or the decision model failed otherwise
+(unreachable, a timeout or rate-limited after retries, a key refused, the service erroring), after which nothing more is
+sent. What was answered is printed, the rest is listed as unanswered with why and the decision model's words (for a
+request refused alone, under it), and the answers already kept stay kept. `review calibrate` does the same with its
+examples. When the reader of the output goes early (`| head`), the rest of the output is dropped quietly and the exit
+code is still the run's own, for every command. A path written `./calibrate` (or `calibrate/`) is a path to review, not
+the word `calibrate`.
 
 ### What review may send: `review.never` and `review.mask`
 
@@ -1371,9 +1374,9 @@ evals:
 **The yes line is a placeholder, not calibrated, and the note it draws is advisory.** 0.5 is half way, chosen without
 any measure; `yes_line` only sets where an entry's yes is read for the note, and no value of it makes a file doubtful.
 How often a well-placed file fails its litmus at this line, or a misplaced one passes it, is unknown; read a note that
-the litmus does not hold as a prompt to read the file against its entries, nothing more. `xarch review calibrate`
-holds placement's question to its examples, not the entries. A value is a number above 0 and below 1; `xarch profile explain evals.placement.yes_line` says it in
-full.
+the litmus does not hold as a prompt to read the file against its entries, nothing more. `xarch review calibrate` holds
+placement's question to its examples, not the entries. A value is a number above 0 and below 1; `xarch profile explain
+evals.placement.yes_line` says it in full.
 
 ### A part's line: `evals.placement.lines`
 
@@ -1389,9 +1392,10 @@ evals:
 
 Each value is a number above 0 and below 1; a part not written keeps 0.3, the line the trials measured. Every reading
 says a line set this way as "set by the profile", since the trials' numbers hold at 0.3 only. `check` never acts on
-`evals`: a value written wrong makes the profile invalid for every command, `check` included, and no finding and no
-exit code of `check` depends on what it says; its enforcement lists a line set lower as looser, for information only. `profile check` lists a part whose line is below the one the profile it is compared with gives it as looser:
-it flags less. `xarch profile explain evals.placement.lines` says it in full.
+`evals`: a value written wrong makes the profile invalid for every command, `check` included, and no finding and no exit
+code of `check` depends on what it says; its enforcement lists a line set lower as looser, for information only.
+`profile check` lists a part whose line is below the one the profile it is compared with gives it as looser: it flags
+less. `xarch profile explain evals.placement.lines` says it in full.
 
 ### Parts one file cannot tell apart: `evals.placement.alike`
 
@@ -1422,12 +1426,12 @@ The decision model judges a file by what it is about, and a part's rules say wha
 functions that validates profile documents reads as the part holding profile values, though that part holds classes
 (`parts.<part>.holds: {classes: {}}`) and the file could not lie there without breaking the rule: a file rules a part
 out when it defines at the top level a kind that part does not list. So each part whose `holds` the file would break
-were it to lie there is ruled out of its answer: the probability on it is dropped, and what
-remains is read as summing to 1 again. Whether the file would break a part's `holds` is decided by the very rule `check`
-runs in that part, on the file as `check` reads it with the rest of the app (an exception class and a record a
-function of the file returns are allowed in a part that lists them, as there; a package file breaks none). The file's own
-part is never ruled out (when the file breaks it, `check` says so); a part the answer puts nothing on is left as it is;
-and an answer that would leave nothing (its own part at 0, every other part ruled out) is read as it was answered.
+were it to lie there is ruled out of its answer: the probability on it is dropped, and what remains is read as summing
+to 1 again. Whether the file would break a part's `holds` is decided by the very rule `check` runs in that part, on the
+file as `check` reads it with the rest of the app (an exception class and a record a function of the file returns are
+allowed in a part that lists them, as there; a package file breaks none). The file's own part is never ruled out (when
+the file breaks it, `check` says so); a part the answer puts nothing on is left as it is; and an answer that would leave
+nothing (its own part at 0, every other part ruled out) is read as it was answered.
 
 What remains decides everything a run does with the number: doubt, asking again near the line, the sum over a group
 read alike (taken after), the order of the readings and the summary of each part. Each reading says what was ruled
@@ -1514,9 +1518,10 @@ evals:
 - `message`, `fix`: sentences with `{file}`, `{line}`, `{name}` and `{value}`; start `fix` from reading something.
 - `examples`: at least 2 flagged and 2 clean files, each a path below the app with its code.
 
-`profile check` refuses every slot written wrong at its address (`evals.<id>.answer.choice: two options are a yes or
-no: ...`), a filter of `keep` the vocabulary does not have, and an example file in which the eval reads nothing.
-`xarch profile explain evals.<id>.ask` (or `evals.title-rule.ask`, any id; and each other slot) says each in full. The bundled profiles write none.
+`profile check` refuses every slot written wrong at its address (`evals.<id>.answer.choice: two options are a yes or no:
+...`), a filter of `keep` the vocabulary does not have, and an example file in which the eval reads nothing. `xarch
+profile explain evals.<id>.ask` (or `evals.title-rule.ask`, any id; and each other slot) says each in full. The bundled
+profiles write none.
 
 An eval runs only once it was held to its examples (calibrated), as it is written now, by the model review asks, and
 passed. Otherwise review does not run it and says why and what to run: `uncalibrated` (never held), `failed` (with what
@@ -1547,91 +1552,89 @@ example has no answer, and nothing of that eval is recorded.
 
 Placement is held to its examples in the same run (and alone with `--eval placement`): every file of `docs.examples`
 lying in a part, read as clean, and the profile's own under `evals.placement.examples: {flagged, clean}` (a flagged
-file's path puts it in a part it does not belong in; a path lying in no part is refused at its address). Each is asked placement's question once. A part passes when its
-clean examples read at or above its line, a flagged one lying in it below it, and every other part's example below its
-line on it (from the same answers); one with no example of its own is measured elsewhere only. A part whose examples
-disagree is said with the example that crossed, and review then reads its files but never marks them doubtful, listing
-them under their own heading (not read against a line), never as read as placed; it says how many parts disagree. The
-examples are short, and short files read lower: this is a sanity check of the litmus texts, not a way to set lines,
-and a disagreement does not fail the calibration. Review says, under placement, whether it was held to its examples,
-and when it was not, what to run.
+file's path puts it in a part it does not belong in; a path lying in no part is refused at its address). Each is asked
+placement's question once. A part passes when its clean examples read at or above its line, a flagged one lying in it
+below it, and every other part's example below its line on it (from the same answers); one with no example of its own is
+measured elsewhere only. A part whose examples disagree is said with the example that crossed, and review then reads its
+files but never marks them doubtful, listing them under their own heading (not read against a line), never as read as
+placed; it says how many parts disagree. The examples are short, and short files read lower: this is a sanity check of
+the litmus texts, not a way to set lines, and a disagreement does not fail the calibration. Review says, under
+placement, whether it was held to its examples, and when it was not, what to run.
 
 ### JSON
 
 `--format json` prints one document. A dry run: `{"ok", "advisory", "profile", "dry_run": true, "sent": false,
 "selection": {"by", "found", "judged", "left_out": [{"file", "why", "chars", "pattern"}]}, "question": {"ask",
-"role_only", "options": [{"name", "description"}], "litmus": {"advisory", "yes_line", "measured", "questions": [{"name", "part",
-"label", "mode", "ask"}]}}, "requests": [{"file", "part", "chars", "cached", "text", "body",
-"piece", "kind", "first", "last", "eval", "questions"}], "pieces", "piece_question", "context", "characters", "tokens", "reorders",
-"masked", "mask", "never": [{"path", "matched"}], "alike", "ruled_out_by", "evals", "sends": {"name", "at", "model", "key", "keyed", "unusable"}}`: `body` the request as the decision model's service would receive it
-(JSON text, formatted: the same JSON value the service receives, not the same bytes; the key left out); `chars` how
-many characters the text sent holds, masked; `piece`, `kind`, `first` and `last` the piece a request is about and the lines it spans
+"role_only", "options": [{"name", "description"}], "litmus": {"advisory", "yes_line", "measured", "questions": [{"name",
+"part", "label", "mode", "ask"}]}}, "requests": [{"file", "part", "chars", "cached", "text", "body", "piece", "kind",
+"first", "last", "eval", "questions"}], "pieces", "piece_question", "context", "characters", "tokens", "reorders",
+"masked", "mask", "never": [{"path", "matched"}], "alike", "ruled_out_by", "evals", "sends": {"name", "at", "model",
+"key", "keyed", "unusable"}}`: `body` the request as the decision model's service would receive it (JSON text,
+formatted: the same JSON value the service receives, not the same bytes; the key left out); `chars` how many characters
+the text sent holds, masked; `piece`, `kind`, `first` and `last` the piece a request is about and the lines it spans
 (null for a whole file); `pieces` whether pieces are asked, `piece_question` the question each piece carries (null
-without `--pieces`) and `context` `none` or `imports`; `reorders` how many other orders of the question a file near
-its line is asked again in, in one more request; `questions` of a request of placement the names of the questions it would send (those whose
-answers are not kept; null for a piece), and of a request of an eval the names of the orders it carries (the
-eval's id for the first, `<id>.order-2` for the reversed one); `question.litmus` the yes-or-no question of each entry of a part's
-litmus list, by its name, with `advisory` (always true: the answers are a note and never make a file doubtful),
-`yes_line` and `measured` (always false: the line is a placeholder), null when no part
-writes a list of two entries or more; `sends.key` the name of the variable the key is read from (never the key), `keyed` whether it is set, and
-`unusable` why the key set cannot be used (null when it can, or none is set).
+without `--pieces`) and `context` `none` or `imports`; `reorders` how many other orders of the question a file near its
+line is asked again in, in one more request; `questions` of a request of placement the names of the questions it would
+send (those whose answers are not kept; null for a piece), and of a request of an eval the names of the orders it
+carries (the eval's id for the first, `<id>.order-2` for the reversed one); `question.litmus` the yes-or-no question of
+each entry of a part's litmus list, by its name, with `advisory` (always true: the answers are a note and never make a
+file doubtful), `yes_line` and `measured` (always false: the line is a placeholder), null when no part writes a list of
+two entries or more; `sends.key` the name of the variable the key is read from (never the key), `keyed` whether it is
+set, and `unusable` why the key set cannot be used (null when it can, or none is set).
 
 A review: `{"ok", "advisory", "profile", "dry_run": false, "complete", "model", "answered_by", "selection", "placement":
 {"calibration": {"state", "evidence", "examples": {"state", "why", "parts": [{"part", "verdict", "crossed",
 "examples"}]}}, "role_only", "files": [{"file", "part", "probability", "line", "line_by_hand", "doubtful", "chars",
-"small", "orders", "model", "alike", "distribution", "ruled_out": [{"part", "by", "probability"}], "accepted":
-{"why", "reads_as"}, "accepted_before": {"why", "reads_as"}, "litmus": {"holds", "advisory", "yes_line", "measured", "entries":
-[{"label", "mode", "yes", "answered_yes"}]}}], "accepted": {"recorded", "stale": [{"file", "part",
-"why", "now"}]}, "parts": [{"part", "read", "doubtful", "line", "line_by_hand",
-"summed", "litmus_note", "examples"}]}, "pieces": [{"file", "part", "judged", "too_small", "context", "answered", "alike", "lowest":
-[{"rank", "kind", "name", "first", "last", "chars", "probability", "distribution"}]}], "evals": [{"id", "state", "why",
-"run", "line", "ask", "form", "examples": {"flagged", "clean"}, "model", "asked", "readings": [{"file", "line", "name",
-"value", "message", "fix"}]}], "sends", "sent": {"calls", "answers", "cached", "input_tokens", "output_tokens"}, "unanswered":
-[{"file", "why", "piece", "eval", "said"}], "failure"}`: `answered_by` the model versions that gave the answers read, asked
-or kept, each once (the text header names them when they are not the model asked alone); the files
-ranked from the lowest probability; `line_by_hand` whether the profile sets the part's line; `small` whether the file
-is under 2,000 characters; `orders` how many orders of the options it was asked in (`probability` and `distribution`
-are their mean); `alike` the other parts of the group of the file's part, whose probabilities `probability` counts
-with its own (empty when its part is in no group; also for a file's pieces), and of a dry run each group;
-`distribution` the probability on each part by name, as answered (also for a piece); `ruled_out` each part ruled out
-of the file's answer, `by` the rule that rules it out (`holds`) and `probability` what the answer put on it (empty
-when none), `probability` being read on what remains; a dry run's `ruled_out_by` the rules that rule parts out;
-`litmus` of a file, for a part whose litmus is a list of two entries or more, a note (`advisory` always true:
-`doubtful` never follows from it): whether it `holds`, the `yes_line` each
+"small", "orders", "model", "alike", "distribution", "ruled_out": [{"part", "by", "probability"}], "accepted": {"why",
+"reads_as"}, "accepted_before": {"why", "reads_as"}, "litmus": {"holds", "advisory", "yes_line", "measured", "entries":
+[{"label", "mode", "yes", "answered_yes"}]}}], "accepted": {"recorded", "stale": [{"file", "part", "why", "now"}]},
+"parts": [{"part", "read", "doubtful", "line", "line_by_hand", "summed", "litmus_note", "examples"}]}, "pieces":
+[{"file", "part", "judged", "too_small", "context", "answered", "alike", "lowest": [{"rank", "kind", "name", "first",
+"last", "chars", "probability", "distribution"}]}], "evals": [{"id", "state", "why", "run", "line", "ask", "form",
+"examples": {"flagged", "clean"}, "model", "asked", "readings": [{"file", "line", "name", "value", "message", "fix"}]}],
+"sends", "sent": {"calls", "answers", "cached", "input_tokens", "output_tokens"}, "unanswered": [{"file", "why",
+"piece", "eval", "said"}], "failure"}`: `answered_by` the model versions that gave the answers read, asked or kept, each
+once (the text header names them when they are not the model asked alone); the files ranked from the lowest probability;
+`line_by_hand` whether the profile sets the part's line; `small` whether the file is under 2,000 characters; `orders`
+how many orders of the options it was asked in (`probability` and `distribution` are their mean); `alike` the other
+parts of the group of the file's part, whose probabilities `probability` counts with its own (empty when its part is in
+no group; also for a file's pieces), and of a dry run each group; `distribution` the probability on each part by name,
+as answered (also for a piece); `ruled_out` each part ruled out of the file's answer, `by` the rule that rules it out
+(`holds`) and `probability` what the answer put on it (empty when none), `probability` being read on what remains; a dry
+run's `ruled_out_by` the rules that rule parts out; `litmus` of a file, for a part whose litmus is a list of two entries
+or more, a note (`advisory` always true: `doubtful` never follows from it): whether it `holds`, the `yes_line` each
 entry was read against (`measured` false: a placeholder) and each entry's probability of `yes` and whether it
-`answered_yes` (null for a file of any other part); `sent.calls` the requests sent and `sent.answers` the answers
-asked, one request carrying several questions; `accepted` of a file what was said when it was accepted, its code as it was then (null otherwise), `accepted_before`
-the same once its code changed since; `accepted` of placement how many files `.xarch/accepted.json` names
-(`recorded`, also `accepted` of a dry run) and each stale, `why` `gone`, `moved`, `not-doubtful` or `not-judged`, `now`
-the part a moved file lies in now (null for none) or why a file is not judged; `parts` each part read, `summed` whether 3 or more of its files were read and `litmus_note` whether the note
-on its litmus applies; `pieces` each file's lowest 3 pieces (empty when fewer than 2 were judged, or when `answered`
-is false); `why` of an unanswered file or piece `not-cached`, `failed` or `refused` (that request alone), `piece` its name
-(null for a whole file), `said` the decision model's words of a request it refused alone (else null);
-`failure` the decision model's words when it failed (else null); `examples` of placement's calibration `calibrated`,
-`uncalibrated` or `stale`, each part's `verdict` `passed`, `disagree` or `elsewhere` (also a part's `examples` in
-`parts`, null when placement is not calibrated); each eval's `state` `calibrated`, `uncalibrated`, `failed` or
-`stale`, `run` the command that holds it to its examples (null when it ran), `form` `yes-no`, `score` or `choice`,
-`asked` how many things it was asked of, `readings` those at or above its `line`; `eval` of a request or of an
-unanswered question the eval that asks it (null for placement). In both, `why` of a file left out is one of
-`missing`, `not-source`, `test`, `outside`, `excluded`, `unplaced`, `never`, `unparsable`, `small`, `large`, `link`,
-`pattern` the
-`review.never` path that matched (null for any other `why`); a dry run's `masked` is what review always masks
-(`own-imports`, `e-mail`, `comments`) and its `mask` the profile's `review.mask`. A
-refusal is `{"ok": false, "error"}`.
+`answered_yes` (null for a file of any other part); `sent.calls` the requests sent and `sent.answers` the answers asked,
+one request carrying several questions; `accepted` of a file what was said when it was accepted, its code as it was then
+(null otherwise), `accepted_before` the same once its code changed since; `accepted` of placement how many files
+`.xarch/accepted.json` names (`recorded`, also `accepted` of a dry run) and each stale, `why` `gone`, `moved`,
+`not-doubtful` or `not-judged`, `now` the part a moved file lies in now (null for none) or why a file is not judged;
+`parts` each part read, `summed` whether 3 or more of its files were read and `litmus_note` whether the note on its
+litmus applies; `pieces` each file's lowest 3 pieces (empty when fewer than 2 were judged, or when `answered` is false);
+`why` of an unanswered file or piece `not-cached`, `failed` or `refused` (that request alone), `piece` its name (null
+for a whole file), `said` the decision model's words of a request it refused alone (else null); `failure` the decision
+model's words when it failed (else null); `examples` of placement's calibration `calibrated`, `uncalibrated` or `stale`,
+each part's `verdict` `passed`, `disagree` or `elsewhere` (also a part's `examples` in `parts`, null when placement is
+not calibrated); each eval's `state` `calibrated`, `uncalibrated`, `failed` or `stale`, `run` the command that holds it
+to its examples (null when it ran), `form` `yes-no`, `score` or `choice`, `asked` how many things it was asked of,
+`readings` those at or above its `line`; `eval` of a request or of an unanswered question the eval that asks it (null
+for placement). In both, `why` of a file left out is one of `missing`, `not-source`, `test`, `outside`, `excluded`,
+`unplaced`, `never`, `unparsable`, `small`, `large`, `link`, `pattern` the `review.never` path that matched (null for
+any other `why`); a dry run's `masked` is what review always masks (`own-imports`, `e-mail`, `comments`) and its `mask`
+the profile's `review.mask`. A refusal is `{"ok": false, "error"}`.
 
 A calibration: `{"ok", "calibrated": [{"id", "complete", "passed", "line", "line_by_hand", "crossed", "too_few",
 "examples": [{"path", "flagged", "value"}]}], "placement": {"model", "answered_by", "parts": [{"part", "verdict",
-"crossed", "examples", "alike"}]}, "passed", "complete", "record", "model", "answered_by", "sends", "sent", "unanswered": [{"id",
-"file", "kind", "why", "name", "said"}], "held_back": [{"id", "kind", "example", "pattern"}],
+"crossed", "examples", "alike"}]}, "passed", "complete", "record", "model", "answered_by", "sends", "sent",
+"unanswered": [{"id", "file", "kind", "why", "name", "said"}], "held_back": [{"id", "kind", "example", "pattern"}],
 "failure"}` (`placement` null when it was not held); its dry run: `{"ok", "dry_run": true, "sent": false, "evals",
 "requests": [{"id", "example", "kind", "part", "name", "first", "last", "chars", "cached", "text", "body"}],
-"characters", "tokens", "masked", "mask", "alike", "ruled_out_by", "held_back", "too_few": [{"id", "kind"}], "sends"}`, `kind` `flagged` or `clean`;
-`alike` of a part the other parts of its group, held with it as one, and of a dry run each group placement would hold;
-`ruled_out_by` of a dry run the rules that rule parts out of each answer of placement's examples (empty when placement
-is not held);
-`held_back` each example `review.never` holds back (`id` its eval, `placement` for placement's, `pattern` the path that
-matched); `too_few` each eval left with too few examples of a kind to be held, and `too_few` of a calibrated eval
-whether it is one.
+"characters", "tokens", "masked", "mask", "alike", "ruled_out_by", "held_back", "too_few": [{"id", "kind"}], "sends"}`,
+`kind` `flagged` or `clean`; `alike` of a part the other parts of its group, held with it as one, and of a dry run each
+group placement would hold; `ruled_out_by` of a dry run the rules that rule parts out of each answer of placement's
+examples (empty when placement is not held); `held_back` each example `review.never` holds back (`id` its eval,
+`placement` for placement's, `pattern` the path that matched); `too_few` each eval left with too few examples of a kind
+to be held, and `too_few` of a calibrated eval whether it is one.
 
 An acceptance: `{"ok", "experimental", "accepted": [{"file", "part", "reads_as"}], "why", "record"}`; a removal:
 `{"ok", "experimental", "removed", "record"}`; a refusal of either, `{"ok": false, "error"}`.
@@ -1722,15 +1725,16 @@ files:
 Both bundled profiles list three files: the guard test, `AGENTS.md` and `ruff.toml`. The last two are not pinned: a
 project edits them.
 
-`AGENTS.md` (beside the app folder, about 60 lines) is written for a coding agent that has never seen xarch: what governs
-the project (the profile); that it works from `xarch where <path>`, the `fix:` lines of `check` and the Placement
-order (section 7 of `docs/project/architecture.md`, about 15 lines), the two project docs (about 20k tokens) being
-reference, not required reading; to run `xarch where <path>` before creating or moving a file and to take the first
-litmus test a piece of code passes; to run `xarch check --strict` (what the guard test runs, so a weak finding fails
-it too) and `ruff check` before finishing; how tests are written; how to run `xarch review` as a second, advisory reading (with no key set it refuses: skip it, or run it with
-`--offline` when the project commits its answer cache; `xarch review calibrate` is the maintainer's), and what not to
-do to get a green check: move code into a folder no part covers, switch a guard off or loosen the profile, edit the
-guard test, skip a test. It is static text (it names the app folder with `{{app}}`).
+`AGENTS.md` (beside the app folder, about 60 lines) is written for a coding agent that has never seen xarch: what
+governs the project (the profile); that it works from `xarch where <path>`, the `fix:` lines of `check` and the
+Placement order (section 7 of `docs/project/architecture.md`, about 15 lines), the two project docs (about 20k tokens)
+being reference, not required reading; to run `xarch where <path>` before creating or moving a file and to take the
+first litmus test a piece of code passes; to run `xarch check --strict` (what the guard test runs, so a weak finding
+fails it too) and `ruff check` before finishing; how tests are written; how to run `xarch review` as a second, advisory
+reading (with no key set it refuses: skip it, or run it with `--offline` when the project commits its answer cache;
+`xarch review calibrate` is the maintainer's), and what not to do to get a green check: move code into a folder no part
+covers, switch a guard off or loosen the profile, edit the guard test, skip a test. It is static text (it names the app
+folder with `{{app}}`).
 
 `ruff.toml` holds only the linter rules that are the same for every file: pyflakes and pycodestyle errors, import
 sorting, absolute imports only, a return annotation on public functions (which `stand-ins` needs on a port's methods),
@@ -1758,16 +1762,17 @@ uv tool install --editable . --reinstall     # refresh the system-wide `xarch`
 `tests/architecture/test_self_check.py` runs xarch on its own source and tests, against `architecture.yaml` at the
 repository root (named in `pyproject.toml`, which also records `app = "xarch"`, so a bare `xarch check` works here): the
 `cli` parts and rules, the outside packages xarch really uses, and its tests as they are. `closed-tree` is on, the
-example projects under `architectures/examples/` are `excluded`, and the same check in `--strict` mode passes. `tests/architecture/test_agnostic.py` fails if xarch's code names a part of a bundled profile or a name of
-its test framework or the linter (xarch's code never runs it). The repository's own `ruff.toml` is the template the
-bundled profiles write (`xarch/architectures/lint.toml`, named so that the linter does not read it as a config of
-its own) plus an exclusion of the reference snippets under `xarch/architectures/examples/` and of `.claude/`; a test
-keeps the two identical otherwise.
+example projects under `architectures/examples/` are `excluded`, and the same check in `--strict` mode passes.
+`tests/architecture/test_agnostic.py` fails if xarch's code names a part of a bundled profile or a name of its test
+framework or the linter (xarch's code never runs it). The repository's own `ruff.toml` is the template the bundled
+profiles write (`xarch/architectures/lint.toml`, named so that the linter does not read it as a config of its own) plus
+an exclusion of the reference snippets under `xarch/architectures/examples/` and of `.claude/`; a test keeps the two
+identical otherwise.
 
-`architecture.yaml` also has example files of its own, one or two per part, in `docs/examples/` (outside the package,
-so not in the wheel, and outside the app folder, so `check` does not read them as xarch's source; they are linted as
-the rest of the repository is): short files in xarch's own vocabulary that its `docs.examples` names, so that
-`xarch review calibrate` holds the placement eval to xarch's own parts. Its `evals.placement.alike` names two pairs,
-`logic` with `kernel-logic` and `domain` with `profile-values`: each pair differs only in how many modules use a file,
-which `check` decides (`shared`) and one file does not show. xarch's own
-architecture page, generated from it and `docs/templates/`, is `docs/xarch/architecture.md` (and `docs/xarch/testing.md`).
+`architecture.yaml` also has example files of its own, one or two per part, in `docs/examples/` (outside the package, so
+not in the wheel, and outside the app folder, so `check` does not read them as xarch's source; they are linted as the
+rest of the repository is): short files in xarch's own vocabulary that its `docs.examples` names, so that `xarch review
+calibrate` holds the placement eval to xarch's own parts. Its `evals.placement.alike` names two pairs, `logic` with
+`kernel-logic` and `domain` with `profile-values`: each pair differs only in how many modules use a file, which `check`
+decides (`shared`) and one file does not show. xarch's own architecture page, generated from it and `docs/templates/`,
+is `docs/xarch/architecture.md` (and `docs/xarch/testing.md`).
