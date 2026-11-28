@@ -1,11 +1,11 @@
 """Small TypeScript projects checked through the wired app: each rule fires on TypeScript as it does on Python (an
 import a part may not make, an outside package it does not list, a global it may never use, a test in no tier, a file
-of a part imported only as a package, a file in no part, an export only the tests name), a computed import is listed
-unresolved and breaks no libraries rule, and `xarch where` answers for a .ts path. A name an import takes is never
-read as a file (spec B2, corrected: the language's data file says names_files: false): a name imported from a file
-beside a folder of that name is a name of that file (whose path the engine reads as the folder's, so the folder's
-part claims it), and one imported from a folder is a name of its index file,
-though the folder holds a file of that name."""
+of a part imported only as a package, a file in no part, an export only the tests name, a name of a shared part one
+user imports), a computed import is listed unresolved and breaks no libraries rule, and `xarch where` answers for a
+.ts path. A name an import takes is never read as a file (spec B2, corrected: the language's data file says
+names_files: false): a name imported from a file beside a folder of that name is a name of that file (whose path the
+engine reads as the folder's, so the folder's part claims it), and one imported from a folder is a name of its index
+file, though the folder holds a file of that name."""
 from pathlib import Path
 
 from tests.bootstrap.project import app_check, write
@@ -132,6 +132,11 @@ def test_a_name_imported_from_a_folder_is_a_name_of_its_index_file_though_the_fo
              "src/vscode/v.ts": 'import { a } from "../core";\n\nexport const v = a();\n',
              "test/core/a.test.ts": 'import { a } from "../../src/core/index.ts";\n'}
     assert found(checked(tmp_path, files, PACKAGE_ONLY)) == []
+
+
+def test_a_name_of_a_shared_part_one_user_imports_relatively_is_found(tmp_path):
+    shared = PROFILE.replace("    uses: {never: ambient}\n", "    uses: {never: ambient}\n    shared: 2\n")
+    assert found(checked(tmp_path, {}, shared)) == [("src/core/a.ts", 1, "shared")]
 
 
 def test_where_answers_for_a_typescript_path(tmp_path, monkeypatch):

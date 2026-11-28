@@ -38,6 +38,8 @@ All notable changes to this project are written here. The format follows
 
 - A relative import that takes a module whole (`names` none) is read from the importing file's folder, as one that takes
   names is; no reader of Python writes one, so no Python finding changes.
+- `shared` no longer stops with an error on a relative import (`from ..kernel.ids import make`, or TypeScript's
+  `import { a } from "../core/a.ts"`): it reads the import from the importing file's folder, as the other checks do.
 
 ## [0.4.0] - 2026-11-26
 

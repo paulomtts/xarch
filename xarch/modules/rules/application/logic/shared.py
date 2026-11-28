@@ -47,18 +47,19 @@ def violations(app: Iterable[SourceFile], profile: Profile, root: str) -> list[V
     files = [(file, *dotted(file.path, marks)) for file in sorted(app, key=lambda f: f.name) if file.error is None]
     known = frozenset(steps for _, steps, _ in files)
     plain = frozenset(steps for _, steps, package in files if not package)
+    folders = {steps: steps if package else steps[:-1] for _, steps, package in files}
     where = {steps: place(profile, steps, plain) for _, steps, _ in files}
     defined = _defined(files, where, profile)
-    passed = {(steps, name): target for file, steps, package in files
-              for _, target, name in named_targets(file.imports, package, known, root,
+    passed = {(steps, name): target for file, steps, _ in files
+              for _, target, name in named_targets(file.imports, folders[steps], known, root,
                                                    names_files=profile.language.names_files)
               if name is not None}
     users: dict[Name, set[str]] = {key: set() for key in defined}
-    for file, steps, package in files:
+    for file, steps, _ in files:
         own = _user(where[steps], profile)
         if own is None or where[steps].part in profile.shared:
             continue
-        for key in _used(file, steps, package, known, passed, defined, root, profile.language.names_files):
+        for key in _used(file, folders[steps], known, passed, defined, root, profile.language.names_files):
             if own != _user(where[key[0]], profile):
                 users[key].add(own)
     _spread(users, _mentions(files, defined, passed, known, root))
@@ -104,12 +105,12 @@ def _resolved(key: Name, passed: dict[Name, tuple[str, ...]], defined) -> Name |
     return key
 
 
-def _used(file: SourceFile, steps: tuple[str, ...], package: tuple[str, ...], known, passed, defined,
-          root: str, names_files: bool) -> set[Name]:
-    """The definitions the file uses: by a name it imports and mentions, or by a read through its file, an imported
-    name read as a file only when the language says it may be one (names_files)."""
+def _used(file: SourceFile, folder: tuple[str, ...], known, passed, defined, root: str, names_files: bool) -> set[Name]:
+    """The definitions the file uses, folder being its folder below the root: by a name it imports and mentions, or
+    by a read through its file, an imported name read as a file only when the language says it may be one
+    (names_files)."""
     found: set[Name] = set()
-    for line, target, name in named_targets(file.imports, package, known, root, names_files=names_files):
+    for line, target, name in named_targets(file.imports, folder, known, root, names_files=names_files):
         if name is not None and (line, name) not in file.unmentioned:
             resolved = _resolved((target, name), passed, defined)
             if resolved is not None:
