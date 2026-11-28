@@ -668,7 +668,12 @@ guards:
   closed-tree: {}
   no-duplicates: {min_statements: 4}
   dead-code: {tests_only: true}
+
+fakes: {folder: fakes, for: [core]}
 ```
+
+*Corrected during implementation:* the profile gains `fakes: {folder: fakes, for: [core]}` (after `tiers`, before
+`guards`), because `dead-code` requires `fakes` to load.
 
 Choices made here (the user kept `never: ambient` and `dead-code.tests_only`, section 10):
 
@@ -700,11 +705,12 @@ written down which.
     Failure, FailureKind; `python-discovery.ts` Lookups; `manifest-session.ts` SessionOptions; `vscode/config.ts`
     TemplateDocumentLike; `block-opener.ts` strayBraceAfterBlockOpener, Keystroke; `manifest.ts` ClassInfo,
     LiteralValue, Member; `pjx-features.ts` Definition, NameItem, Target; `slots.ts` ParsedDoubleQuoted;
-    `extension.ts` activate, deactivate.
+    `extension.ts` deactivate.
   - Type aliases that are unions or function types are no classes, so some of these drop out. Constants are not read.
   - Interfaces with methods that no other file names are reported as ports no other file names.
-  - `activate` and `deactivate` are called by VS Code, so a `known:` entry cannot accept them (known needs a test to
-    name them). They stay weak.
+  - `deactivate` is called by VS Code, so a `known:` entry cannot accept it (known needs a test to name it). It stays
+    weak. *Corrected during implementation:* `activate` is no dead code: `vscode/python-env.ts` and
+    `vscode/virtual-documents.ts` name it as a property (`extension.activate()`).
 - **Enforcement section:**
   - `dynamic`: `test/grammar/tokenize.ts:7`.
   - `approximate`: none. The partial facts (`syntax`, `import.type_only`, `callback`, `function.asserts`) are read
@@ -712,7 +718,10 @@ written down which.
   - `unresolved`: none.
   - `ungoverned`: none.
   - `skipped`: none (the one skip is an options object).
-- **Overall:** non-zero exit for the 3 violations. `--strict` also fails on the weak dead-code findings and the one
+- **Overall:** non-zero exit for the 6 violations (the vendored corpus json has 6 `V` rows: the 2 `never-use`, the 1
+  `tiers` and 3 `dead-code` findings that report `Process`, `SessionOptions` and `Lookups`, core's interfaces of
+  function-typed properties that no other file names, as ports nothing else names). *Corrected during implementation:*
+  this was 3. `--strict` also fails on the weak dead-code findings and the one
   `dynamic`. Nothing of xarch's own stands in the way: every key the profile sets reads only exact facts. So
   `--strict` passes once pjx-ls fixes or accepts its own findings, which is the goal the user set. Making pjx-ls pass
   is not this scope.

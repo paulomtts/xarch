@@ -303,10 +303,17 @@ top level of its file, in no class, is the fact `function.top_level` a reader su
 `records` of `holds`, `guards.dead-code.tests_only` and the filter `top-level` read; `holds` itself reads it only when
 the language supplies it, so that in a language without it a part that does not list `functions` reads no functions,
 which `profile explain parts.holds` and the enforcement section say.
-The rest of what a check knows of the language is one adapter, the reader that turns source into facts
-(`modules/rules/adapters/fs_source_tree.py`), and the platform; spec reads the docs' examples through that reader too.
-`tests/architecture/test_language_seam.py` fails when any other file of xarch names the language or writes one of
-its tokens.
+The rest of what a check knows of the language is a reader per language, the adapters that turn source into facts
+(`modules/rules/adapters/fs_source_tree.py` for Python and `tree_sitter_source_tree.py` for TypeScript, the only file
+that imports tree-sitter), and the platform; spec reads the docs' examples through the reader of the profile's language
+too. `tests/architecture/test_language_seam.py` holds every other file of xarch to both languages' words: it fails when
+one names a language or writes one of its tokens.
+
+Under TypeScript an outside name is written with `member: "#"`: `vscode`, `node:fs`, `node:fs#readFileSync`,
+`@scope/pkg#sub.name` or `globalThis#Date.now`. A bare builtin `fs` is read as `node:fs`, and a package's subpath is
+written after the member like a name (`node:assert#strict`). `xarch new` on a TypeScript profile writes an empty
+`index.ts` in each folder it creates. No xarch review, no bundled profile and no `xarch init` template exists for
+TypeScript yet.
 
 How the TypeScript reader follows an import: a relative one (`./`, `../`, `.`, `..`) from the importing file's folder,
 to the file as written, a `.js` ending as tsc's NodeNext rules map it (`.js` to `.ts`, `.tsx`, then `.d.ts`), the
@@ -340,7 +347,13 @@ fields its words read, as `xarch profile explain kinds.<kind>` shows). A key is 
 a scope any key opens, however deep, and in each entry of a list, which a problem names by its index from 0
 (`<list>.0.<key>`). A profile that sets a key whose facts its language does not
 supply is refused when it loads, naming the key, the fact and what to do; a key whose facts are supplied only partly
-runs, and is listed under `approximate` in the enforcement section, which `--strict` fails on. Python's reader
+runs, and is listed under `approximate` in the enforcement section, which `--strict` fails on. TypeScript's reader
+supplies four facts partly, each listed under `approximate` when a key reads it: `syntax` (tree-sitter's grammar
+accepts some text the compiler refuses, and says where an error is, not what is wrong), `import.type_only` (an import
+used only as a type but not marked `type` is read as made when the code runs), `callback` (a parameter typed by a
+callable alias or interface is not marked callable) and `function.asserts` (only `node:assert` is read as asserting).
+It does not supply `call.keywords`, `function.tables.decorator` or `function.tables.call`, so a key that needs one is
+refused under TypeScript. Python's reader
 supplies every fact exactly but `function.tables.call`, `test.call` and `call.type_arguments`, so a framework that
 writes a `call` form under Python is refused at that entry (`testing.tables.0.call`, `testing.declared.0.call`), and so
 is a mock spec by a type argument (`testing.mocks.specs.0.type_argument`). A key that reads a keyword argument (a
@@ -683,7 +696,7 @@ that switches or configures each (`-` for none: the rule is always on):
 | `scenario-coverage` | a variant of a result union with no row in its use case's test table, or a branch (a statement of `branching`, an expression of `branching_expressions`) in a table test's body; with `plain_tables`, in any table test of that tier; with no table form, a variant named by no test | `guards.scenario-coverage`, `tiers.plain_tables` |
 | `no-comments` | a comment of the language in the app or its tests (`#` for Python), but a doc comment and those its tools read | `guards.no-comments` |
 | `stand-ins` | a read port without a fake, or a mock without a spec or with a read port's | `guards.stand-ins`, `fakes` |
-| `closed-tree` | a Python file of the app that lies in no part | `guards.closed-tree` |
+| `closed-tree` | a source file of the app's language that lies in no part | `guards.closed-tree` |
 | `no-duplicates` | two functions or methods of the app with the same code | `guards.no-duplicates` |
 | `no-twins` | two public classes in parts of different names that declare the same fields in the same order: one type written twice; with `min_renamed`, also a copy that renamed a field, and with `min_subset`, one that kept at least half of the other's fields in its order; with `translated`, a pair is no twin when a file of a listed part builds one of the two through an import, imports the other (from the file defining it, or from one that takes it from there), and holds one function that names both; a class a file builds where it defines it is built through no import, and translates nothing; each pair so accepted is named in the enforcement section | `guards.no-twins` |
 | `dead-code` | a port no other file names, a fake no test uses; with `untested`, a file no test of its tier reaches, and with `tests_only`, a public class or top-level function no other file of the app names (only the tests, or nothing, use it), but those `known` accepts, which the enforcement section names instead, each listed as `weak` only; an entry of `known` whose file defines no such name, whose name another file of the app names, or that no test names in its code (a string of a test does not count), is listed as `weak` too | `guards.dead-code`, `fakes` |
@@ -896,7 +909,7 @@ enforcement
   Stricter differences, new parts, the layout and the guards' other parameters are not compared. This comparison is
   information: the profile defines the architecture, so how it differs from another is no finding for `--strict`, but
   for a litmus dropped, which leaves a part's code no question to be placed by.
-- `ungoverned`: the app's Python files in no part and no folder of the layout (what `closed-tree` would report),
+- `ungoverned`: the app's source files in no part and no folder of the layout (what `closed-tree` would report),
   which no check reads, counted with their top folders.
 - `excluded`: each folder the profile's `excluded` key leaves out, with its reason; no check reads a file below it,
   so the exclusion stays visible here.
@@ -1126,7 +1139,7 @@ be added, an existing one keeps its name and meaning. A field that does not appl
   `may_import_text` says the same in words; `libraries` is the list of outside packages, null when the profile does
   not check them; `never_uses` the dotted names the part never uses (its `uses.never`).
 - `tier`: for a `part`, the tier that tests it (null when none does, and `untested` then says why); for a test, its tier.
-  `tested_in`: for a `part`, the test folder and the file (`file` is empty when the path is a folder or no Python file,
+  `tested_in`: for a `part`, the test folder and the file (`file` is empty when the path is a folder or no source file,
   a pattern for a use case's test).
 - `nearest`: for `structure` and `ungoverned`, the parts near it: `{"part", "folder", "path"}`. `closed_tree`: for
   `ungoverned`, whether `closed-tree` is on (that is, whether `xarch check` reports the file), else null.
@@ -1684,7 +1697,7 @@ files:
 - Inside the app, an entry may not replace what the skeleton writes (a package file, a folder or file of the layout).
   A target inside a part is fine and intended. Two entries may not land on the same file, an entry may not lie inside a
   folder entry, and a folder entry may not collide with a doc; all are reported with the other problems of the profile.
-- Shipped code is checked code: a Python file that lands in a part is read by `check` like any other.
+- Shipped code is checked code: a source file that lands in a part is read by `check` like any other.
 
 Both bundled profiles list three files: the guard test, `AGENTS.md` and `ruff.toml`. The last two are not pinned: a
 project edits them.
