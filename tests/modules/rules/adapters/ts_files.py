@@ -5,12 +5,14 @@ from pathlib import Path
 
 import yaml
 
+from xarch.kernel.logic.names import outside_steps
 from xarch.modules.rules.adapters.read_cache import ReadCache
 from xarch.modules.rules.adapters.tree_sitter_source_tree import TreeSitterSourceTree
 from xarch.modules.rules.domain.parsed import SourceFile
 from xarch.platform.filesystem import FileSystem
 from xarch.platform.jsonc import JsoncReader
 from xarch.profile_values.language import InterfaceMark, RecordMark
+from xarch.profile_values.testing import Place, TestForm
 
 DATA = yaml.safe_load(resources.files("xarch").joinpath("architectures", "presets", "language", "typescript.yaml")
                       .read_text(encoding="utf-8"))
@@ -23,6 +25,11 @@ IMMUTABLE = (RecordMark(fields="readonly"), RecordMark(type=("globalThis", "Read
 """The marks of an immutable record the data file gives, as spec hands them."""
 INTERFACE = (InterfaceMark(keyword="interface"),)
 """The marks of an interface the data file gives, as spec hands them."""
+_NODE_TEST = yaml.safe_load(resources.files("xarch").joinpath("architectures", "presets", "testing", "node-test.yaml")
+                            .read_text(encoding="utf-8"))["declared"][0]
+NODE_TEST = TestForm(call=tuple(outside_steps(name, DATA["member"]) for name in _NODE_TEST["call"]),
+                     title=Place(**_NODE_TEST["title"]), body=Place(**_NODE_TEST["body"]))
+"""The call form of the preset node-test, as spec hands it."""
 
 
 def tree() -> TreeSitterSourceTree:

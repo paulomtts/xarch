@@ -383,8 +383,8 @@ def test_the_preset_of_testing_is_explained_and_names_the_presets_xarch_ships():
     lines = result.output.splitlines()
     assert lines[0] == "testing.preset"
     assert "  what: the preset the framework is read from" in lines
-    assert "  one of: pytest" in lines
-    assert "    testing: {preset: pytest}" in lines
+    assert "  one of: node-test, pytest" in lines
+    assert "    testing: {preset: node-test}" in lines
 
 
 def test_beside_of_testing_is_explained_with_an_example_that_writes_it():

@@ -1,0 +1,23 @@
+# The test runner node:test, as a profile names it with `testing: node-test`: Node's own runner, run with
+# `node --test`. A test file is named <name>.test.<ending>. A test is declared by a call of test or it (or the
+# default export, test, imported by default), its title the first argument and its body the last, so that an options
+# object between them (`{ skip: ... }`) is no body; describe and suite group tests and declare none, and a test a
+# context declares (`t.test(...)`) is not read. What skips or marks a test to do is its .skip and .todo, on any of
+# them; the options `{ skip }` and `{ todo }` and `t.skip()` are not counted. A table is a loop of the test's body
+# over an array literal, or a top-level const, of rows that are arrays, the id at position 0. It builds no mock with
+# a spec, so it gives no mocks.
+files: ["*.test.ts", "*.test.mts", "*.test.cts", "*.test.tsx"]
+declared:
+  - call: ["node:test#test", "node:test#it", "node:test#default",
+           "node:test#test.only", "node:test#it.only", "node:test#test.skip", "node:test#it.skip",
+           "node:test#test.todo", "node:test#it.todo"]
+    title: {position: 0}
+    body: {position: -1}
+skips: ["node:test#test.skip", "node:test#it.skip", "node:test#test.todo", "node:test#it.todo",
+        "node:test#describe.skip", "node:test#suite.skip", "node:test#describe.todo", "node:test#suite.todo",
+        "node:test#default.skip", "node:test#default.todo"]
+tables:
+  - loop: true
+    columns_from: bound
+    row: literal
+    id: {position: 0}

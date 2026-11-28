@@ -20,6 +20,7 @@ All notable changes to this project are written here. The format follows
 - An import carries the field `unresolved` when its reader could not follow it, a filter a check may keep or skip;
   `imports.libraries` skips such an import, which names no package and is listed in the enforcement section instead.
   No reader of Python writes one that is not relative, so no Python finding changes.
+- `testing: node-test`, a preset for Node's own test runner.
 
 ### Changed
 

@@ -219,6 +219,33 @@ whether it is async and a generator and how many positional parameters and wheth
 formatting, comments, types and local names do not show, and what it calls, the members it reads, its literals and its
 operators do. A body of inert statements alone has no shape.
 
+A function holds the table of the first for-of among its body's own statements, one not nested in another block or
+function (a `for await` is none, and a `for` or a for-in before it is passed over), read in the first loop form of the
+list the reader reads and tagged with that form's index. That loop holds a table when its head declares plain names
+(`const x`, or `const [a, b]` with none nested, defaulted or rest; `let` and `var` too), which are the column names in
+order, and it runs over an array literal written in it, or over a bare name the file binds at its top level and the
+function does not bind (as a parameter, or by a declaration of its body outside the functions nested in it). The
+table's line, and the line of the statement that runs its rows, are the loop's. Its rows are that array's values, or
+those of the array a top-level `const` binds the name to when nothing else binds it, each without the parentheses,
+`as` or `satisfies` written around it (`[...] as const`); any other value, or a spread among them, leaves the rows
+unread. A loop form is read when its columns are `bound`, its row a literal and its id a position: an array with no
+spread value is written, its cells the names heading its values (a call's or a `new`'s callee, a bare name, a member's
+last name, None for any other) and its id the string (by its text between its quotes) or the number written at that
+position; any other value is not written, and has no id and no cells. A loop that declares other names or runs over
+anything else holds no table, and no later loop is tried. Any other form reads no table (no decorator holds one, and
+TypeScript passes no argument by keyword), and the next form of the list is still tried.
+
+A file read for tests holds, in the order of their line: a test for each of its functions, a method too, whose name
+matches the pattern of a function form of the framework's `testing.declared`, as the Python reader reads one (untitled,
+its name and its body the function's); and a test for each call, at any depth (inside another call such as
+`describe`'s, in a loop), whose callee an import binds to one of the names a call form lists, of the first such form.
+Its title is the argument at the form's title (a negative position counted from the end): a string, or a template
+with no substitution, by its text between its quotes, titled; any other argument, or none, is no title, and the test
+still counts, untitled and named "". Its body is the argument at the form's body, read as any function is when it is
+an arrow or a function expression (named by its own name, else <anonymous>); with no function there (`test.todo("x")`)
+its body is a function with nothing in it, at the call's line. A call of a parameter's method (`t.test(...)`, a
+context's sub-test) reaches no import and declares no test. A file read with no form holds no test.
+
 Every walk of the tree is iterative, by tree-sitter's cursor or by a stack that hands each node its parent (tree-sitter
 finds a node's parent only by walking down from the root), so that a deeply nested expression never exhausts Python's
 stack, nor takes time that grows with the square of its depth.
@@ -242,7 +269,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from xarch.kernel.logic.placement import module_steps
+from xarch.kernel.logic.placement import module_steps, name_matches
 from xarch.kernel.placement import Marks
 from xarch.kernel.source import Import, Unparsable
 from xarch.modules.rules.adapters.read_cache import Looked, ReadCache
@@ -258,9 +285,12 @@ from xarch.modules.rules.domain.parsed import (
     MethodCall,
     Parameter,
     ParameterCall,
+    Row,
     Signature,
     SoleCall,
     SourceFile,
+    Table,
+    Test,
     Union,
     Use,
 )
@@ -268,7 +298,7 @@ from xarch.modules.rules.domain.published import CLASS, FUNCTION, METHOD, Piece
 from xarch.platform.filesystem import FileSystem
 from xarch.platform.jsonc import JsoncReader
 from xarch.profile_values.language import InterfaceMark, RecordMark
-from xarch.profile_values.testing import TableForm, TestForm
+from xarch.profile_values.testing import Place, TableForm, TestForm
 
 MISSING = ("needs its reader, which is not installed: install xarch with the extra, "
            "`uv tool install 'xarch[typescript] @ git+https://github.com/paulomtts/xarch'` or "
@@ -380,7 +410,7 @@ class TreeSitterSourceTree:
             governing = settings.governing(folder)
             places = _Places(folder, root.parent, self._fs, {}, governing)
             read = _parsed(name, path, text, parsers[1] if path[-1].endswith(TSX) else parsers[0], standard, places,
-                           predefined, immutable, interface)
+                           predefined, immutable, interface, tables, declared)
             return read, (*(places.seen or {}).items(), *governing.read)
 
         return self._reads.read(self.LANGUAGE, root, paths, handed, self.version(), parse,
@@ -659,7 +689,8 @@ class _Settings:
 
 def _parsed(name: str, path: tuple[str, ...], text: str, parser: Any, standard: frozenset[str],
             places: _Places | None = None, predefined: frozenset[str] = frozenset(),
-            immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = ()) -> SourceFile:
+            immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = (),
+            forms: tuple[TableForm, ...] = (), declared: tuple[TestForm, ...] = ()) -> SourceFile:
     source = _Text(text.removeprefix("\ufeff"))
     tree = parser.parse(source.data)
     error = _error(tree.root_node, source) if tree.root_node.has_error else None
@@ -669,15 +700,16 @@ def _parsed(name: str, path: tuple[str, ...], text: str, parser: Any, standard: 
     reading = _Reading(source, standard, places)
     reading.walk(tree.root_node)
     read = reading.read(predefined)
-    declared = _Declaring(source, reading.module, predefined, immutable, interface, read.reached).read(tree.root_node)
+    declaring = _Declaring(source, reading.module, predefined, immutable, interface, read.reached, forms)
+    found = declaring.read(tree.root_node)
     mentioned = _mentioned(nodes, source)
-    return SourceFile(name, path, read.imports, _comments(tree.root_node, source), declared.functions,
-                      declared.unions, calls=read.calls, classes=declared.classes, uses=read.uses,
-                      parameter_calls=read.parameter_calls, module_functions=declared.module_functions,
+    return SourceFile(name, path, read.imports, _comments(tree.root_node, source), found.functions,
+                      found.unions, calls=read.calls, classes=found.classes, uses=read.uses,
+                      parameter_calls=read.parameter_calls, module_functions=found.module_functions,
                       named=_named(nodes, source), callbacks=read.callbacks, method_calls=read.method_calls,
-                      constants=declared.constants,
+                      constants=found.constants,
                       unmentioned=frozenset(key for key, bound in reading.taken if bound not in mentioned),
-                      pieces=declared.pieces, lines=source.lines())
+                      pieces=found.pieces, tests=declaring.tests(nodes, found.functions, declared), lines=source.lines())
 
 
 def _nodes(root: Any) -> Iterable[Any]:
@@ -1569,9 +1601,12 @@ class _Declaring:
     the file once the walk has bound every name it binds."""
 
     def __init__(self, source: _Text, module: _Scope, predefined: frozenset[str], immutable: tuple[RecordMark, ...],
-                 interface: tuple[InterfaceMark, ...], reached: dict[int, tuple[str, ...]] | None = None):
+                 interface: tuple[InterfaceMark, ...], reached: dict[int, tuple[str, ...]] | None = None,
+                 forms: tuple[TableForm, ...] = ()):
         self.source, self.module, self.predefined = source, module, predefined
         self.reached = reached or {}
+        self.forms = forms
+        self.lists: dict[str, Any] = {}
         self.immutable, self.interface = immutable, interface
         self.errors = frozenset(name for name in _ERRORS if name not in module.spaces[_VALUE]
                                 and name not in module.spaces[_TYPE])
@@ -1595,6 +1630,7 @@ class _Declaring:
     def read(self, root: Any) -> _Declared:
         """Every declaration of the top level, in the order of the text."""
         exported = _exported(root, self.source)
+        self.lists = _lists(root, self.module, self.source)
         for group in _overloads(list(_top(root)), self.source):
             outer, node = group[0]
             name = _declared_name(node, self.source)
@@ -1764,11 +1800,80 @@ class _Declaring:
         returns = last.child_by_field_name("return_type")
         sole_call = _sole_call(body, source)
         named = _named([node for declared in (*decorators, *written) for node in _nodes(declared)], source)
-        return Function(line, name, (), read.mentions, read.blocks, read.asserts, owner, read.statements,
+        loop = self._loop(last, body)
+        return Function(line, name, (loop,) if loop is not None else (), read.mentions, read.blocks, read.asserts, owner,
+                        read.statements,
                         _shape(last, body, signature, read, source), bool(decorators), signature, sole_call,
                         _returned(returns, source),
                         read.inert, _forwards(bool(decorators), signature, sole_call) if owner else "", named,
                         read.expressions, public, tuple(parameters), _annotation(returns, source) or "")
+
+    def tests(self, nodes: list[Any], functions: tuple[Function, ...], declared: tuple[TestForm, ...]) -> tuple[Test, ...]:
+        """The tests the file declares by the forms, in the order of their line: each function whose name matches a
+        function form's pattern, its body the function itself, and each call, at any depth, of what a call form
+        lists, its title and its body the arguments at the form's places."""
+        found = [Test(function.line, function.name, form, False, function) for function in functions
+                 if (form := next((index for index, held in enumerate(declared)
+                                   if held.function and name_matches(held.function, function.name)), None)) is not None]
+        for node in nodes:
+            reached = self.reached.get(node.id) if node.type == "call_expression" else None
+            form = next((index for index, held in enumerate(declared) if reached in held.call), None)
+            if form is not None:
+                found.append(self._test(node, form, declared[form]))
+        return tuple(sorted(found, key=lambda test: test.line))
+
+    def _test(self, node: Any, index: int, form: TestForm) -> Test:
+        """The test a call declares: titled by a string at the form's title, its body the function at its body, read
+        as any function is; an empty function at the call's line when no function is there."""
+        arguments = node.child_by_field_name("arguments")
+        values = [child for child in arguments.named_children if child.type != "comment"] if arguments else []
+        title, body = _placed(values, form.title), _placed(values, form.body)
+        titled = title is not None and _whole_string(title)
+        line = self._line(node)
+        if body is None or body.type not in _EXPRESSIONS:
+            function = Function(line, _ANONYMOUS)
+        else:
+            named = body.child_by_field_name("name")
+            function = self._function(self._line(body), self._text(named) if named is not None else _ANONYMOUS, [body])
+        return Test(line, self._text(title)[1:-1] if titled else "", index, titled, function)
+
+    def _loop(self, node: Any, body: Any | None) -> Table | None:
+        """The table the first for-of of a function's own body runs, read in the first loop form the reader reads and
+        tagged with that form's index, its line and the line that runs its rows that of the loop (see the module's
+        docstring); None when no such form is handed, the body has no for-of of its own, or that loop holds none."""
+        index = next((i for i, form in enumerate(self.forms) if _reads_loop(form)), None)
+        statements = body.named_children if body is not None and body.type == "statement_block" else []
+        loop = next((child for child in statements if child.type == "for_in_statement" and _keyword(child, "of")), None)
+        if index is None or loop is None or _keyword(loop, "await"):
+            return None
+        columns = _loop_columns(loop, self.source)
+        values = _uncast(loop.child_by_field_name("right"))
+        if columns is None:
+            return None
+        if values.type == "identifier":
+            name = self._text(values)
+            if name in _bound(node, self.source) or name not in self.module.spaces[_VALUE]:
+                return None
+            values = self.lists.get(name)
+        elif values.type != "array":
+            return None
+        rows = None
+        if values is not None and not any(child.type == "spread_element" for child in values.named_children):
+            rows = tuple(self._row(child, self.forms[index]) for child in values.named_children if child.type != "comment")
+        line = self._line(loop)
+        return Table(line, columns, rows, form=index, runs=line)
+
+    def _row(self, node: Any, form: TableForm) -> Row:
+        """A literal row: an array with no spread value is written, its cells the names heading its values and its id
+        the string (by its text) or number at the form's position; any other value is not written, and has no id and
+        no cells."""
+        if node.type != "array" or any(child.type == "spread_element" for child in node.named_children):
+            return Row(self._line(node), False, None, ())
+        cells = [child for child in node.named_children if child.type != "comment"]
+        at = cells[form.id.position] if form.id.position is not None and form.id.position < len(cells) else None
+        given = (self._text(at)[1:-1] if _whole_string(at) else self._text(at) if at.type == "number" else None
+                 ) if at is not None else None
+        return Row(self._line(node), True, given, tuple(_head(cell, self.source) for cell in cells))
 
     def _properties(self, members: list[Any]) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], list[Any]]:
         """The fields of a body and their annotations, in order (no static one, and none with no annotation); its
@@ -1800,6 +1905,89 @@ class _Declaring:
                     fields.append(self._text(name))
                     types.append(_annotation(annotation, self.source) or "")
         return tuple(fields), tuple(types), tuple(dict.fromkeys(attributes + assigned)), held
+
+
+def _placed(values: list[Any], place: Place | None) -> Any | None:
+    """The argument at a place's position, a negative one counted from the end; None when the call has none there, or
+    the place gives none (TypeScript passes no argument by keyword)."""
+    if place is None or place.position is None or not -len(values) <= place.position < len(values):
+        return None
+    return values[place.position]
+
+
+def _reads_loop(form: TableForm) -> bool:
+    """Whether the reader reads tables in the form: a loop of the test's body, its column names the names the loop
+    binds, a row a literal with its id at a position."""
+    return form.loop and form.columns_from == "bound" and not form.row and form.id.position is not None
+
+
+def _loop_columns(loop: Any, source: _Text) -> tuple[str, ...] | None:
+    """The names a for-of head declares, in order: one name, or an array pattern of names with none nested, defaulted
+    or rest; None for a head that declares nothing or any other pattern."""
+    target = loop.child_by_field_name("left")
+    if not any(child.type in ("var", "let", "const") for child in loop.children):
+        return None
+    if target.type == "identifier":
+        return (_written(target, source),)
+    names = [child for child in target.named_children if child.type != "comment"] if target.type == "array_pattern" else []
+    if names and all(child.type == "identifier" for child in names):
+        return tuple(_written(child, source) for child in names)
+    return None
+
+
+def _uncast(node: Any) -> Any:
+    """A value without the parentheses around it and the `as` or `satisfies` it is written with (`[...] as const`)."""
+    while node.type in _CAST or node.type == "parenthesized_expression":
+        node = next(child for child in node.named_children if child.type != "comment")
+    return node
+
+
+def _lists(root: Any, module: _Scope, source: _Text) -> dict[str, Any]:
+    """The names a top-level `const` binds, and nothing else binds, to an array literal, with that array."""
+    found: dict[str, Any] = {}
+    for _, node in _top(root):
+        if node.type != "lexical_declaration" or node.children[0].type != "const":
+            continue
+        for declarator in node.named_children:
+            pattern = declarator.child_by_field_name("name") if declarator.type == "variable_declarator" else None
+            value = declarator.child_by_field_name("value") if pattern is not None else None
+            if pattern is not None and pattern.type == "identifier" and value is not None:
+                name, value = _written(pattern, source), _uncast(value)
+                if value.type == "array" and module.counts.get(name) == 1:
+                    found[name] = value
+    return found
+
+
+def _bound(node: Any, source: _Text) -> set[str]:
+    """The names a function binds itself: its parameters, and what its body declares outside the functions nested in
+    it (a function declared there by its name)."""
+    names = {_written(name, source) for pattern in _patterns(node) for name in _names(pattern)}
+    stack = [node.child_by_field_name("body")]
+    while stack:
+        inner = stack.pop()
+        if inner is None:
+            continue
+        kind, field = inner.type, inner.child_by_field_name
+        pattern = None
+        if kind == "variable_declarator" or kind in _DECLARED or kind in _CLASS_DECLARATIONS:
+            pattern = field("name")
+        elif kind == "catch_clause":
+            pattern = field("parameter")
+        elif kind == "for_in_statement" and any(child.type in ("var", "let", "const") for child in inner.children):
+            pattern = field("left")
+        names.update(_written(name, source) for name in _names(pattern))
+        if kind not in _FUNCTIONS:
+            stack.extend(inner.named_children)
+    return names
+
+
+def _head(node: Any, source: _Text) -> str | None:
+    """The name that heads a value: a call's or a `new`'s callee, a bare name, a member's last name."""
+    if node.type in ("call_expression", "new_expression"):
+        node = node.child_by_field_name("function" if node.type == "call_expression" else "constructor")
+    if node.type == "identifier":
+        return _written(node, source)
+    return _written(node.child_by_field_name("property"), source) if node.type == "member_expression" else None
 
 
 def _top(root: Any) -> Iterable[tuple[Any, Any]]:

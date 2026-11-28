@@ -357,6 +357,9 @@ which Python's reader does not supply.
 `testing: {preset: pytest}` names a preset as a map, and every framework key then comes from it: one written beside
 it is refused (`testing.files: the preset pytest gives files: drop it, or drop preset and write the whole map`), never
 merged, and a project with its own `files` writes the whole map instead; `testing: pytest` is its short form.
+`testing: node-test` names Node's runner (`presets/testing/node-test.yaml`): tests are calls of `test` or `it` from
+`node:test`, the title first and the body last, and its tables are loops of a test's body over an array literal or a
+top-level const; it needs a language that reads `test.call`, which TypeScript does.
 `testing: {preset: pytest, beside: true}` keeps every test of a part beside its code: a file of the app whose name
 `files` matches is a test of the tier its part names, never code of its part; a tier with a `folder` keeps its tests
 below the tests root, and a part may not name such a tier; `test-tree` then reports a test left below the tests root
@@ -387,7 +390,8 @@ in a tier, with no coverage per part. Each part keeps an `untested:` reason (suc
 That the table forms and the call form are neutral to a language is proved without a TypeScript reader: a test-only
 framework (`tests/fakes/frameworks/stub.yaml`, a function form and a call form of a test, a loop form and a call form of
 a table with literal rows) is checked on hand-built facts and worded by the `writing` of the test-only language
-`brace.yaml`, beside a framework that writes no form and the loop form read by Python's reader. One fact is never written under
+`brace.yaml`, beside a framework that writes no form and the loop form read by Python's reader. The call form of a
+test is now read by a real reader too, TypeScript's. One fact is never written under
 `supplies`: `file.package`, that a file stands for the
 folder holding it, follows `package_files`, and the keys whose check reads it (`package_only`, a part's `imports.must`,
 `guards.dead-code.untested`) are refused under a language that has none.
