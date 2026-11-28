@@ -49,11 +49,13 @@ class At:
 @dataclass(frozen=True)
 class Unresolved:
     """An import of a file read that names a place of the app (relative, or by an alias the project maps) the reader
-    found no file or folder for: how the file is shown, the import's first line, and the module as the source writes
-    it."""
+    found no file or folder for: how the file is shown, the import's first line, the module as the source writes
+    it, and why the reader could not follow it when its reader says more than that it found no file (see
+    Import.why)."""
     file: str
     line: int
     written: str
+    why: str = ""
 
 
 @dataclass(frozen=True)

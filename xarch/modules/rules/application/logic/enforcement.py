@@ -9,8 +9,8 @@ pass over, read from the same parsed files.
                call of what reads a member of an object by such a name (`dynamic_attributes`)
                whose first argument an import binds: `uses.never` cannot see which name of it the call reads
     unresolved an import, in a file read, naming a place of the app (relative, or by an alias the project maps) the
-               reader found no file or folder for, with the module as written; the import rules cannot see what it
-               names
+               reader found no file or folder for, with the module as written and why when its reader says more
+               (a settings file that cannot be followed, named); the import rules cannot see what it names
     drift      an init file (`files` in the profile) that is missing, or pinned and not what `init` would write now
 
 strict_findings lists what `--strict` fails on: what the profile in force leaves unenforced or unseen. That is every
@@ -72,7 +72,7 @@ def dynamic(files: Iterable[SourceFile], profile: Profile) -> list[At]:
 def unresolved(files: Iterable[SourceFile]) -> list[Unresolved]:
     """Each import of the files that the reader could not follow, the files in the order given and the imports of each
     by line: a reader need not hand them over in that order."""
-    return [Unresolved(file.name, i.line, i.written) for file in files
+    return [Unresolved(file.name, i.line, i.written, i.why) for file in files
             for i in sorted(file.imports, key=lambda i: i.line) if i.unresolved]
 
 
@@ -132,16 +132,16 @@ def _vacuous(name: str, forbids: bool = False) -> str:
 def detail(item: str | Drift | At | Unresolved | Weak | Shortfall) -> str:
     """A finding's item in words: a guard or a file by its name, an init file with its state, a place as
     `<file>:<line>`, an import the reader could not follow as its place, its module as written and that it names no
-    file of the app, a weak check as its place (the file alone for a whole file) and its message, a key whose check
-    reads a fact partly as the key, the fact and what the reader misses, and one whose check reads less for want of a
-    fact by what it reads less."""
+    file of the app, then why when its reader says, a weak check as its place (the file alone for a whole file) and its
+    message, a key whose check reads a fact partly as the key, the fact and what the reader misses, and one whose check
+    reads less for want of a fact by what it reads less."""
     match item:
         case Drift(path, state):
             return f"{'/'.join(path)} is {state}"
         case At(file, line):
             return f"{file}:{line}"
-        case Unresolved(file, line, written):
-            return f'{file}:{line}: import "{written}" names no file of the app'
+        case Unresolved(file, line, written, why):
+            return f'{file}:{line}: import "{written}" names no file of the app{f": {why}" if why else ""}'
         case Weak(file=file, line=line, message=message):
             return f"{file}{f':{line}' if line else ''}: {message}"
         case Shortfall(address, fact, note, unread):

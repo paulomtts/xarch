@@ -258,7 +258,8 @@ def test_an_import_the_reader_could_not_follow_is_listed_and_fails_only_strict(t
     assert strict.stdout.splitlines()[-2:] == ["strict:      1 finding fails the check", f"    unresolved: {LOST}"]
     document = json.loads(check("--format", "json").stdout)
     assert document["ok"] is True
-    assert document["enforcement"]["unresolved"] == [{"file": "app/kernel/a.py", "line": 2, "written": ".ordr"}]
+    assert document["enforcement"]["unresolved"] == [{"file": "app/kernel/a.py", "line": 2, "written": ".ordr",
+                                                       "why": None}]
     assert document["enforcement"]["strict_failures"] == [{"key": "unresolved", "detail": LOST}]
     assert json.loads(check("--strict", "--format", "json").stdout)["ok"] is False
 

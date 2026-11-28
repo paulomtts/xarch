@@ -280,7 +280,11 @@ does not type-check that file, and editors resolve it with the nearest config to
 - **A chain that cannot be followed** (a target not found, a package needing `exports`, a cycle, a file that does not
   parse as JSONC) makes the reader unable to know the governed files' aliases. Every bare, non-standard specifier of
   those files is then `unresolved=True` (written as in the source), so the gap is listed in the enforcement section
-  and fails `--strict`. It is never read as a package. A relative import of those files is unaffected.
+  and fails `--strict`. It is never read as a package. A relative import of those files is unaffected. Each such
+  import carries why (`Import.why`, shown after its module in the enforcement line and as `why` in the JSON
+  document): the settings file at fault, by its path from the project folder, and what is wrong with it.
+  *Corrected during implementation: this first gave no reason, so a broken tsconfig.json or package.json showed only
+  unresolved imports, with no file named and the parser's message discarded.*
 
 **`baseUrl` and `paths`.**
 - **Patterns.** A `paths` key is an exact specifier or a pattern with one `*`. The longest prefix before the `*`

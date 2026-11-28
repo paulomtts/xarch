@@ -343,8 +343,9 @@ does, so a catch-all `"*"` key leaves `node:test` and `vscode` packages. Listed 
 package: an `imports` or self-reference `exports` target with no source file (built output, `./dist/x.js`); every bare
 import not of the standard library of a file whose `extends` chain cannot be followed (a file not found, one that does
 not parse, a cycle, a package that only its `exports` would find, a target above the project folder, which is never
-read); and what is not read, `rootDirs`, `moduleSuffixes` and project references, which change only a relative import
-that finds no file and is listed already. An outside package's own `exports` and `typesVersions` decide only which of
+read), each such import's line saying, after the module, which settings file cannot be followed and why
+(`tsconfig.json does not parse as JSONC: ...`); and what is not read, `rootDirs`, `moduleSuffixes` and project
+references, which change only a relative import that finds no file and is listed already. An outside package's own `exports` and `typesVersions` decide only which of
 its files an import reaches, and are not read. The `include`, `files` and `exclude` of a config are not read either: the
 nearest config governs every file below it. An edited settings file reads again, through the cache, every file it
 governs. A TypeScript import names a file, and the names it takes are never read as files, where Python's `from core.x
@@ -849,8 +850,10 @@ check's `accepted` accepts a finding also has `"accepted_findings"` in `enforcem
   `guards.dead-code.entry_points` declares something outside the app calls; `translated` items `{"file", "line", "function", "built", "other"}`, each pair of classes
   `no-twins` accepts as a translation (`guards.no-twins.translated`): the function that names both, where it is, the
   class its file builds and the other; `init_files` items `{"file", "state"}`, `state` `missing` or
-  `changed`; `skipped.at` and `dynamic.at` items `{"file", "line"}`; `unresolved` items `{"file", "line", "written"}`,
-  each import the reader could not follow, at its first line, with the module as the source writes it; `weak` items
+  `changed`; `skipped.at` and `dynamic.at` items `{"file", "line"}`; `unresolved` items `{"file", "line", "written",
+  "why"}`, each import the reader could not follow, at its first line, with the module as the source writes it and
+  why, when its reader says more than that it found no file (`null` otherwise; a TypeScript settings file that cannot
+  be followed, named); `weak` items
   `{"rule", "file", "line", "message", "fix"}` (`fix` is `null` for a weak check that has none); `approximate` items
   `{"key", "fact", "note"}`; `strict_failures` items `{"key", "detail"}`, `key` one of `guards_off`, `ungoverned`,
   `init_files`, `skipped`, `dynamic`, `unresolved`, `weak`, `approximate`, `vacuous` (a check of the profile's own
@@ -952,8 +955,9 @@ enforcement
   file lists as reading a member of an object by a computed name (`dynamic_attributes`: for Python, `getattr`) whose
   first argument is a name an import binds, is listed here too: `uses.never` cannot see which member it reads.
 - `unresolved`: each import, in the files read, that names a place of the app (relative, or by an alias the project
-  maps) the reader found no file or folder for, at its first line, with the module as written, one line each; the
-  import rules cannot see what it names.
+  maps) the reader found no file or folder for, at its first line, with the module as written, one line each, and
+  after it why when the reader says more than that it found no file (a TypeScript settings file that cannot be
+  followed, by its path from the project folder, and why); the import rules cannot see what it names.
 - `weak`, met to the letter only, never a violation: a fake `<prefix><Port>` that defines in its own body (methods,
   or names its body or `self.` assigns) less than every port of its name declares; and a `Result` variant that no
   row covers, credited only to standalone tests that name it and hold no `assert`; a method `pass-through` finds; a

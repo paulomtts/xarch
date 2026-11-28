@@ -74,6 +74,13 @@ def test_an_allowed_package_under_an_unfollowable_extends_is_listed_unresolved_a
     assert (found(result), unresolved(result)) == ([], [("src/core/a.ts", 2), ("src/core/a.ts", 3)])
 
 
+def test_a_settings_file_that_does_not_parse_is_named_beside_each_import_it_leaves_unresolved(tmp_path):
+    result = checked(tmp_path, {"tsconfig.json": "{}", "package.json": '{"name": '}, 'import * as vscode from "vscode";')
+    assert [u.sentence for u in result.enforcement.unresolved] == [
+        'src/core/a.ts:2: import "vscode" names no file of the app: the settings that govern its file cannot be '
+        "followed: package.json does not parse as JSONC: Expecting value: line 1 column 10 (char 9)"]
+
+
 def test_a_hash_import_to_source_is_followed_and_one_to_built_output_is_unresolved(tmp_path):
     imports = {"imports": {"#vscode/*": "./src/vscode/*.ts", "#built": "./dist/built.js"}}
     result = checked(tmp_path, {"package.json": json.dumps(imports)},

@@ -18,7 +18,8 @@ class Import:
     no file or folder for. withheld: the names it takes that are not for other files to use, as the language's reader
     says (none: every name it takes is public). type_only: the import is made only for the type checker, never when
     the code runs, as the language's reader says. aliases: each name it takes that it binds under another name, with
-    that name (none: it binds every name it takes as it is)."""
+    that name (none: it binds every name it takes as it is). why: when it is unresolved for more than a place that
+    holds no file, why, in its reader's words (empty: the reader found no file or folder for it)."""
     line: int
     module: tuple[str, ...]
     names: tuple[str, ...] | None = None
@@ -32,6 +33,7 @@ class Import:
     withheld: frozenset[str] = frozenset()
     type_only: bool = False
     aliases: tuple[tuple[str, str], ...] = ()
+    why: str = ""
 
 
 @dataclass(frozen=True)

@@ -288,6 +288,8 @@ LOST = UnresolvedView(Unresolved("app/domain/services.py", 3, ".ordr"),
                       'app/domain/services.py:3: import ".ordr" names no file of the app')
 GONE = UnresolvedView(Unresolved("tests/test_a.py", 1, "..gone"),
                       'tests/test_a.py:1: import "..gone" names no file of the app')
+BROKEN = UnresolvedView(Unresolved("src/a.ts", 2, "vscode", "tsconfig.json does not parse as JSONC"),
+                        'src/a.ts:2: import "vscode" names no file of the app: tsconfig.json does not parse as JSONC')
 
 
 def test_each_import_the_reader_could_not_follow_has_a_line_of_its_own_after_the_dynamic_imports_and_before_weak():
@@ -308,11 +310,12 @@ def test_every_import_the_reader_could_not_follow_has_its_line_however_many_ther
 
 
 def test_the_json_document_lists_each_import_the_reader_could_not_follow_and_none_as_an_empty_list():
-    state = EnforcementView(unresolved=(LOST, GONE))
+    state = EnforcementView(unresolved=(LOST, GONE, BROKEN))
     document = json.loads(json_document("web", Origin("web"), AppChecked((), state, {}, True), False))
     assert document["enforcement"]["unresolved"] == [
-        {"file": "app/domain/services.py", "line": 3, "written": ".ordr"},
-        {"file": "tests/test_a.py", "line": 1, "written": "..gone"}]
+        {"file": "app/domain/services.py", "line": 3, "written": ".ordr", "why": None},
+        {"file": "tests/test_a.py", "line": 1, "written": "..gone", "why": None},
+        {"file": "src/a.ts", "line": 2, "written": "vscode", "why": "tsconfig.json does not parse as JSONC"}]
     keys = list(document["enforcement"])
     assert keys.index("unresolved") == keys.index("dynamic") + 1
     empty = json.loads(json_document("web", Origin("web"), AppChecked((), EnforcementView(), {}, True), False))

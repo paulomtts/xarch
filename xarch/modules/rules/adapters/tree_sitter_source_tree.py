@@ -83,9 +83,13 @@ targets find no file (built output, `./dist/x.js`, which the reader cannot map b
 the package's own name that its exports do not resolve, and every bare one not of the standard library of a file
 whose settings cannot be followed (an extends target not found, a cycle, a settings file that does not parse as JSONC
 or holds what tsc does not read, a baseUrl or extends outside the project folder) is unresolved, its module the
-specifier whole, never read as a package. rootDirs, moduleSuffixes and project references are not read: they change
-only a relative import whose file is missing, which is unresolved already. An outside package's exports and
-typesVersions decide only which of its files an import reaches, and the checks need only its name. So every import
+specifier whole, never read as a package; the last says why (Import.why): "the settings that govern its file cannot be
+followed: ", then the settings file at fault by its path from the project folder and what is wrong with it (that it
+does not parse as JSONC, with the parser's message, holds no JSON object, writes a key tsc does not read, extends a
+target not found below the project folder or one that extends it in turn, or writes a path outside the project
+folder). rootDirs, moduleSuffixes and project references are not read: they change only a relative import whose
+file is missing, which is unresolved already. An outside package's exports and typesVersions decide only which of its
+files an import reaches, and the checks need only its name. So every import
 the reader cannot follow to where tsc would is unresolved, and resolution is exact.
 
 The names an import takes that the file never mentions are kept as unmentioned, by the import's line and the name
@@ -344,6 +348,8 @@ _CONDITIONS = frozenset({"types", "import", "node", "default"})
 writes it: those tsc's NodeNext resolution takes for an ESM import."""
 _TSCONFIG, _PACKAGE = "tsconfig.json", "package.json"
 """The settings files that govern a file: the nearest of each at or above its folder, up to the project folder."""
+_UNFOLLOWED = "the settings that govern its file cannot be followed: "
+"""How the reader begins to say why a bare import of a file whose settings cannot be followed is unresolved."""
 _MENTIONS = frozenset({"identifier", "type_identifier", "shorthand_property_identifier"})
 """The nodes that mention a name."""
 _NAMED = _MENTIONS | {"property_identifier", "shorthand_property_identifier_pattern"}
@@ -554,18 +560,19 @@ class _Options:
 @dataclass(frozen=True)
 class _Governing:
     """The settings that govern a file's imports: the options of the nearest tsconfig; the nearest package.json, as
-    read, and its folder; whether they cannot be followed (broken); and every settings file looked for or read to
-    know them, by its steps from the project folder, with the digest of its text, None when it is not there."""
+    read, and its folder; why they cannot be followed, naming the file at fault (broken, empty when they can be); and
+    every settings file looked for or read to know them, by its steps from the project folder, with the digest of its
+    text, None when it is not there."""
     options: _Options = _Options()
     package: dict = field(default_factory=dict)
     package_folder: tuple[str, ...] = ()
-    broken: bool = False
+    broken: str = ""
     read: tuple[tuple[tuple[str, ...], str | None], ...] = ()
 
 
 class _Unfollowable(Exception):
     """The settings cannot be followed: a file of the extends chain is not there, does not parse as JSONC or holds
-    what tsc does not read, or the chain extends a file it extends from."""
+    what tsc does not read, or the chain extends a file it extends from; its message says which file, and why."""
 
 
 class _Settings:
@@ -590,8 +597,8 @@ class _Settings:
                 options = self._options(folder, noted)
                 package, at = self._package(folder, noted)
                 found = _Governing(options, package, at)
-            except _Unfollowable:
-                found = _Governing(broken=True)
+            except _Unfollowable as e:
+                found = _Governing(broken=str(e))
             self._governing[folder] = replace(found, read=tuple(noted.items()))
         return self._governing[folder]
 
@@ -615,9 +622,9 @@ class _Settings:
         try:
             document = self._jsonc.read(content.decode("utf-8"))
         except ValueError as e:
-            raise _Unfollowable from e
+            raise _Unfollowable(f"{_shown(steps)} does not parse as JSONC: {e}") from e
         if not isinstance(document, dict):
-            raise _Unfollowable
+            raise _Unfollowable(f"{_shown(steps)} holds no JSON object")
         return document
 
     def _options(self, folder: tuple[str, ...], noted: dict[tuple[str, ...], str | None]) -> _Options:
@@ -635,55 +642,56 @@ class _Settings:
         ones before, then its own over them."""
         extends = document.get("extends")
         targets = [extends] if isinstance(extends, str) else [] if extends is None else extends
-        if not isinstance(targets, list):
-            raise _Unfollowable
+        if not isinstance(targets, list) or not all(isinstance(target, str) for target in targets):
+            raise _Unfollowable(f"{_shown(steps)} writes an extends that is no string or list of strings")
         options = _Options()
         for target in targets:
-            if not isinstance(target, str):
-                raise _Unfollowable
-            found = self._extended(steps[:-1], target, noted)
+            found = self._extended(steps, target, noted)
             if found in chain:
-                raise _Unfollowable
+                raise _Unfollowable(f"{_shown(steps)} extends {json.dumps(target)}, which extends it in turn")
             options = options.over(self._config(found, self._document(found, noted) or {}, (*chain, found), noted))
-        return options.over(self._own(steps[:-1], document.get("compilerOptions", {})))
+        return options.over(self._own(steps, document.get("compilerOptions", {})))
 
-    def _own(self, folder: tuple[str, ...], options: Any) -> _Options:
-        """The baseUrl and paths a config in folder writes, each read from that folder."""
+    def _own(self, config: tuple[str, ...], options: Any) -> _Options:
+        """The baseUrl and paths the config at steps config writes, each read from its folder."""
         if not isinstance(options, dict):
-            raise _Unfollowable
+            raise _Unfollowable(f"{_shown(config)} writes compilerOptions that are no object")
         base, paths = options.get("baseUrl"), options.get("paths")
         if base is not None and not isinstance(base, str):
-            raise _Unfollowable
+            raise _Unfollowable(f"{_shown(config)} writes a baseUrl that is no string")
         if paths is not None and not (isinstance(paths, dict) and all(
                 isinstance(targets, list) and all(isinstance(target, str) for target in targets)
                 for targets in paths.values())):
-            raise _Unfollowable
-        return _Options(None if base is None else self._from(folder, base),
+            raise _Unfollowable(f"{_shown(config)} writes paths that are not lists of strings by key")
+        return _Options(None if base is None else self._from(config, base),
                         None if paths is None else tuple((key, tuple(targets)) for key, targets in paths.items()),
-                        folder)
+                        config[:-1])
 
-    def _from(self, folder: tuple[str, ...], written: str) -> tuple[str, ...]:
-        """The steps from the project folder of a path a config in folder writes, relative or absolute; one outside
-        the project folder cannot be followed."""
-        path = Path(written)
+    def _from(self, config: tuple[str, ...], written: str) -> tuple[str, ...]:
+        """The steps from the project folder of a path the config at steps config writes, relative to its folder or
+        absolute; one outside the project folder cannot be followed."""
+        path, folder = Path(written), config[:-1]
         if path.is_absolute():
             if not path.is_relative_to(self._project):
-                raise _Unfollowable
+                raise _Unfollowable(f"{_shown(config)} writes {json.dumps(written)}, which lies outside the project "
+                                    "folder")
             folder, written = (), path.relative_to(self._project).as_posix()
         at = _joined(folder, written)
         if at is None:
-            raise _Unfollowable
+            raise _Unfollowable(f"{_shown(config)} writes {json.dumps(written)}, which lies outside the project folder")
         return at
 
-    def _extended(self, folder: tuple[str, ...], target: str, noted: dict[tuple[str, ...], str | None]
+    def _extended(self, config: tuple[str, ...], target: str, noted: dict[tuple[str, ...], str | None]
                   ) -> tuple[str, ...]:
-        """The config an extends written in a config in folder names: a path, as written or with .json added; a
-        package, in the node_modules of folder or of a folder above it up to the project folder, as written, with
-        .json added, or, for a package's bare name, its tsconfig.json."""
+        """The config an extends written in the config at steps config names: a path, as written or with .json added;
+        a package, in the node_modules of its folder or of a folder above it up to the project folder, as written,
+        with .json added, or, for a package's bare name, its tsconfig.json."""
+        folder = config[:-1]
+        missing = f"{_shown(config)} extends {json.dumps(target)}, which is not found below the project folder"
         if target in (".", "..") or target.startswith(("./", "../", "/")):
-            at = self._from(folder, target)
+            at = self._from(config, target)
             if not at:
-                raise _Unfollowable
+                raise _Unfollowable(missing)
             candidates = [at, (*at[:-1], f"{at[-1]}.json")]
         else:
             segments = tuple(segment for segment in target.split("/") if segment)
@@ -696,7 +704,7 @@ class _Settings:
             noted[steps] = self.digest(steps)
             if self._content(steps) is not None:
                 return steps
-        raise _Unfollowable
+        raise _Unfollowable(missing)
 
     def _package(self, folder: tuple[str, ...], noted: dict[tuple[str, ...], str | None]
                  ) -> tuple[dict, tuple[str, ...]]:
@@ -707,6 +715,11 @@ class _Settings:
             if document is not None:
                 return document, folder[:depth]
         return {}, ()
+
+
+def _shown(steps: tuple[str, ...]) -> str:
+    """A settings file as the reader names it in why an import is unresolved: its path from the project folder."""
+    return "/".join(steps)
 
 
 def _parsed(name: str, path: tuple[str, ...], text: str, parser: Any, standard: frozenset[str],
@@ -827,7 +840,7 @@ def _statement(node: Any, source: _Text, standard: frozenset[str], places: _Plac
     def made(names: tuple[str, ...] | None, aliases: tuple[tuple[str, str], ...] = (), type_only: bool = typed,
              every: bool = False) -> Import:
         return Import(line, target.module, names, target.relative, target.up, target.standard, written, every, last,
-                      target.unresolved, type_only=type_only, aliases=aliases)
+                      target.unresolved, type_only=type_only, aliases=aliases, why=target.why)
 
     whole: list[Import] = []
     named: list[tuple[str, str, bool]] = []
@@ -904,19 +917,21 @@ def _call(node: Any, source: _Text, standard: frozenset[str], places: _Places | 
     written = _written(first, source)[1:-1]
     target = _target(written, standard, places)
     return Import(line, target.module, None, target.relative, target.up, target.standard, written, last=last,
-                  unresolved=target.unresolved)
+                  unresolved=target.unresolved, why=target.why)
 
 
 @dataclass(frozen=True)
 class _Target:
     """What a specifier names: its module, whether it is relative and how many folders it climbs, whether it is of the
-    standard library, whether it is unresolved, and whether it names a file of the app."""
+    standard library, whether it is unresolved, whether it names a file of the app, and why it is unresolved when
+    more than a place that holds no file (see Import.why)."""
     module: tuple[str, ...]
     relative: bool = False
     up: int = 0
     standard: bool = False
     unresolved: bool = False
     app: bool = False
+    why: str = ""
 
 
 def _target(written: str, standard: frozenset[str], places: _Places | None) -> _Target:
@@ -950,8 +965,9 @@ def _bare(written: str, standard: frozenset[str], places: _Places, settings: _Go
     finds no file for, or any not of the standard library when the settings cannot be followed, is unresolved."""
     unresolved = _Target((written,), unresolved=True)
     if settings.broken:
-        package = _package(written, standard) if not written.startswith("#") else unresolved
-        return package if package.standard else unresolved
+        broken = replace(unresolved, why=f"{_UNFOLLOWED}{settings.broken}")
+        package = _package(written, standard) if not written.startswith("#") else broken
+        return package if package.standard else broken
     options = settings.options
     matched = _matched(written, tuple(key for key, _ in options.paths or ()))
     if matched is not None:

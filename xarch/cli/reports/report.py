@@ -185,7 +185,8 @@ def _enforcement_document(origin: Origin, state: EnforcementView) -> dict[str, A
         "init_files": [{"file": "/".join(item.path), "state": item.state} for item in state.init_files],
         "skipped": {"count": len(state.skipped), "at": _at(state.skipped)},
         "dynamic": {"count": len(state.dynamic), "at": _at(state.dynamic)},
-        "unresolved": [{"file": item.item.file, "line": item.item.line, "written": item.item.written}
+        "unresolved": [{"file": item.item.file, "line": item.item.line, "written": item.item.written,
+                        "why": item.item.why or None}
                        for item in state.unresolved],
         "weak": [{"rule": weak.rule, "file": weak.file, "line": weak.line, "message": weak.message,
                   "fix": weak.fix or None} for weak in state.weak],

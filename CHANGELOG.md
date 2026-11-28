@@ -57,6 +57,11 @@ All notable changes to this project are written here. The format follows
 
 - A relative import that takes a module whole (`names` none) is read from the importing file's folder, as one that takes
   names is; no reader of Python writes one, so no Python finding changes.
+- A TypeScript settings file that cannot be followed (a tsconfig of the `extends` chain or the nearest package.json
+  that does not parse as JSONC, holds what tsc does not read, is not found, or makes a cycle) is named: each import it
+  leaves unresolved says, after its module, which file and why (`... names no file of the app: the settings that
+  govern its file cannot be followed: tsconfig.json does not parse as JSONC: ...`), and the JSON document's
+  `unresolved` items carry it as `why`, `null` for an import whose reader says no more, as Python's never does.
 - `shared` no longer stops with an error on a relative import (`from ..kernel.ids import make`, or TypeScript's
   `import { a } from "../core/a.ts"`): it reads the import from the importing file's folder, as the other checks do.
 

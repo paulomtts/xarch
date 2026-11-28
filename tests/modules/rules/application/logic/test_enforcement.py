@@ -96,6 +96,9 @@ WEAK = Weak("stand-ins", "tests/fakes/repo.py", 1, "FakeRepo does not define get
     pytest.param(SKIP, "tests/test_a.py:3", id="a place is its file and line"),
     pytest.param(UNRESOLVED_ITEM, 'app/x.py:3: import ".ordr" names no file of the app',
                  id="an import the reader could not follow is its place, its module as written and why"),
+    pytest.param(Unresolved("src/a.ts", 2, "vscode", "tsconfig.json does not parse as JSONC: Expecting value"),
+                 'src/a.ts:2: import "vscode" names no file of the app: tsconfig.json does not parse as JSONC: '
+                 "Expecting value", id="the reader's own reason follows when it gives one"),
     pytest.param(WEAK, "tests/fakes/repo.py:1: FakeRepo does not define get, which Repo declares",
                  id="a weak check is its place and its message"),
     pytest.param(Weak("dead-code", "app/x.py", 0, "a file no test reaches"), "app/x.py: a file no test reaches",
@@ -236,6 +239,11 @@ def test_the_unresolved_imports_keep_the_order_of_the_files_and_within_a_file_go
              builders.in_tests("kernel/test_a.py", builders.unresolved(2, "..gone", "z"))]
     assert unresolved(files) == [Unresolved("app/kernel/a.py", 3, ".early"), Unresolved("app/kernel/a.py", 9, ".late"),
                                  Unresolved("tests/kernel/test_a.py", 2, "..gone")]
+
+
+def test_an_unresolved_import_keeps_the_reason_its_reader_gives():
+    file = builders.source("a.py", replace(builders.unresolved(2, "vscode"), why="the settings cannot be followed"))
+    assert unresolved([file]) == [Unresolved("app/a.py", 2, "vscode", "the settings cannot be followed")]
 
 
 def test_with_no_import_the_reader_could_not_follow_nothing_is_listed():
