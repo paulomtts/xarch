@@ -313,54 +313,56 @@ Under TypeScript an outside name is written with `member: "#"`: `vscode`, `node:
 `@scope/pkg#sub.name` or `globalThis#Date.now`. A bare builtin `fs` is read as `node:fs`, and a package's subpath is
 written after the member like a name (`node:assert#strict`). `xarch new` on a TypeScript profile writes an empty
 `index.ts` in each folder it creates. No xarch review, no bundled profile and no `xarch init` template exists for
-TypeScript yet.
+TypeScript yet. No settings file above the project folder is read, nor an `extends` target above it: a project whose
+`tsconfig.json` extends a monorepo's `../../tsconfig.base.json` has every bare import not of the standard library
+listed `unresolved`. A file beside a folder of the same name (`core/x.ts` beside `core/x/`) is read as part of that
+folder's part, since both share one path.
 
 How the TypeScript reader follows an import: a relative one (`./`, `../`, `.`, `..`) from the importing file's folder,
-to the file as written, a `.js` ending as tsc's NodeNext rules map it (`.js` to `.ts`, `.tsx`, then `.d.ts`), the
-path with no ending (`.ts`, `.tsx` and `.d.ts` added), then its folder's `index.ts` or `index.tsx`; a test's import of
-the app, climbing out of the tests' root, is named from the project folder, as a Python test names it. A bare one is
-tried, in tsc's order, against the nearest `tsconfig.json` at or above the importing file, looked for no higher than
-the project folder: its `extends` (a string or a list, merged in order, each later one over the ones before; a path,
-read with or without `.json`, or a package in `node_modules`, as written, with `.json` added, or its `tsconfig.json`),
-its `paths` (replaced whole by a config that sets them; the longest prefix before the `*` wins, an exact key over any
-pattern, and the first target that finds a file), read from `baseUrl` when it is set, else from the folder of the
-config that writes them, and `baseUrl` alone; then against the nearest `package.json`: its `imports` for a `#`
-specifier (a target a string, an array tried in order, or conditions walked in the order the object writes them,
-taking `types`, `import`, `node` and `default` and passing over any other, the next tried when one finds no file, as
-tsc does; `node` is taken under `moduleResolution: bundler` too, where tsc passes it over)
-and, for a specifier naming the package's own `name`, its `exports` by the same rules. A file found is an import of
-that file, named from the project folder; anything else is an outside package. A `paths` key whose targets find no
-file goes on to `baseUrl` and the steps after it, as tsc does, so a catch-all `"*"` key leaves `node:test` and
-`vscode` packages. Listed `unresolved` instead, never read as a package: an `imports` or self-reference `exports`
-target with no source file (built output, `./dist/x.js`); every bare import not of
-the standard library of a file whose `extends` chain cannot be followed (a file not found, one that does not parse, a
-cycle, a package that only its `exports` would find); and what is not read, `rootDirs`, `moduleSuffixes` and project
-references, which change only a relative import that finds no file and is listed already. An outside package's own
-`exports` and `typesVersions` decide only which of its files an import reaches, and are not read. The `include`,
-`files` and `exclude` of a config are not read either: the nearest config governs every file below it. An edited
-settings file reads again, through the cache, every file it governs. A TypeScript import names a file, and the names
-it takes are never read as files, where Python's `from core.x import y` can name the file `core/x/y.py`.
+to the file as written, a `.js` ending as tsc's NodeNext rules map it (`.js` to `.ts`, `.tsx`, then `.d.ts`), the path
+with no ending (`.ts`, `.tsx` and `.d.ts` added), then its folder's `index.ts` or `index.tsx`; a test's import of the
+app, climbing out of the tests' root, is named from the project folder, as a Python test names it. A bare one is tried,
+in tsc's order, against the nearest `tsconfig.json` at or above the importing file, looked for no higher than the
+project folder: its `extends` (a string or a list, merged in order, each later one over the ones before; a path, read
+with or without `.json`, or a package in `node_modules`, as written, with `.json` added, or its `tsconfig.json`), its
+`paths` (replaced whole by a config that sets them; the longest prefix before the `*` wins, an exact key over any
+pattern, and the first target that finds a file), read from `baseUrl` when it is set, else from the folder of the config
+that writes them, and `baseUrl` alone; then against the nearest `package.json`: its `imports` for a `#` specifier (a
+target a string, an array tried in order, or conditions walked in the order the object writes them, taking `types`,
+`import`, `node` and `default` and passing over any other, the next tried when one finds no file, as tsc does; `node` is
+taken under `moduleResolution: bundler` too, where tsc passes it over) and, for a specifier naming the package's own
+`name`, its `exports` by the same rules. A file found is an import of that file, named from the project folder; anything
+else is an outside package. A `paths` key whose targets find no file goes on to `baseUrl` and the steps after it, as tsc
+does, so a catch-all `"*"` key leaves `node:test` and `vscode` packages. Listed `unresolved` instead, never read as a
+package: an `imports` or self-reference `exports` target with no source file (built output, `./dist/x.js`); every bare
+import not of the standard library of a file whose `extends` chain cannot be followed (a file not found, one that does
+not parse, a cycle, a package that only its `exports` would find, a target above the project folder, which is never
+read); and what is not read, `rootDirs`, `moduleSuffixes` and project references, which change only a relative import
+that finds no file and is listed already. An outside package's own `exports` and `typesVersions` decide only which of
+its files an import reaches, and are not read. The `include`, `files` and `exclude` of a config are not read either: the
+nearest config governs every file below it. An edited settings file reads again, through the cache, every file it
+governs. A TypeScript import names a file, and the names it takes are never read as files, where Python's `from core.x
+import y` can name the file `core/x/y.py`.
 
 The data file also says what its reader supplies, under `supplies`: each fact of the source a check reads (`import`,
-`class.fields`, `callback`, ...; `xarch/profile_values/capabilities.py` lists them), graded
-`exact` or `{partial: <what it misses>}`. Every key that configures a check needs the facts that check reads, which
-`xarch profile explain <key>` shows under `needs:` (a check of your own needs those of its kinds of fact and of the
-fields its words read, as `xarch profile explain kinds.<kind>` shows). A key is held to its facts wherever it sits: in
-a scope any key opens, however deep, and in each entry of a list, which a problem names by its index from 0
-(`<list>.0.<key>`). A profile that sets a key whose facts its language does not
-supply is refused when it loads, naming the key, the fact and what to do; a key whose facts are supplied only partly
-runs, and is listed under `approximate` in the enforcement section, which `--strict` fails on. TypeScript's reader
-supplies four facts partly, each listed under `approximate` when a key reads it: `syntax` (tree-sitter's grammar
-accepts some text the compiler refuses, and says where an error is, not what is wrong), `import.type_only` (an import
-used only as a type but not marked `type` is read as made when the code runs), `callback` (a parameter typed by a
-callable alias or interface is not marked callable) and `function.asserts` (only `node:assert` is read as asserting).
-It does not supply `call.keywords`, `function.tables.decorator` or `function.tables.call`, so a key that needs one is
-refused under TypeScript. Python's reader supplies every fact exactly but `function.tables.call`, `test.call` and `call.type_arguments`, so a framework that
-writes a `call` form under Python is refused at that entry (`testing.tables.0.call`, `testing.declared.0.call`), and so
-is a mock spec by a type argument (`testing.mocks.specs.0.type_argument`). A key that reads a keyword argument (a
-`title`, `body` or row `id` written `{keyword: <name>}`, a mock spec `{keyword: <name>}`) needs `call.keywords`, which
-TypeScript's reader does not supply, so it is refused at that entry under TypeScript
-(`testing.declared.0.title.keyword`). A framework declares its tests
+`class.fields`, `callback`, ...; `xarch/profile_values/capabilities.py` lists them), graded `exact` or `{partial: <what
+it misses>}`. Every key that configures a check needs the facts that check reads, which `xarch profile explain <key>`
+shows under `needs:` (a check of your own needs those of its kinds of fact and of the fields its words read, as `xarch
+profile explain kinds.<kind>` shows). A key is held to its facts wherever it sits: in a scope any key opens, however
+deep, and in each entry of a list, which a problem names by its index from 0 (`<list>.0.<key>`). A profile that sets a
+key whose facts its language does not supply is refused when it loads, naming the key, the fact and what to do; a key
+whose facts are supplied only partly runs, and is listed under `approximate` in the enforcement section, which
+`--strict` fails on. TypeScript's reader supplies four facts partly, each listed under `approximate` when a key reads
+it: `syntax` (tree-sitter's grammar accepts some text the compiler refuses, and says where an error is, not what is
+wrong), `import.type_only` (an import used only as a type but not marked `type` is read as made when the code runs),
+`callback` (a parameter typed by a callable alias or interface is not marked callable) and `function.asserts` (only
+`node:assert` is read as asserting). It does not supply `call.keywords`, `function.tables.decorator` or
+`function.tables.call`, so a key that needs one is refused under TypeScript. Python's reader supplies every fact exactly
+but `function.tables.call`, `test.call` and `call.type_arguments`, so a framework that writes a `call` form under Python
+is refused at that entry (`testing.tables.0.call`, `testing.declared.0.call`), and so is a mock spec by a type argument
+(`testing.mocks.specs.0.type_argument`). A key that reads a keyword argument (a `title`, `body` or row `id` written
+`{keyword: <name>}`, a mock spec `{keyword: <name>}`) needs `call.keywords`, which TypeScript's reader does not supply,
+so it is refused at that entry under TypeScript (`testing.declared.0.title.keyword`). A framework declares its tests
 with `testing.declared`, a list of forms: a `function` form, a function whose name matches a pattern, or a `call` form,
 a call whose arguments hold the test's `title` and its `body`; `testing.globals` names what it binds without an import.
 A call form's `title` and `body` may be counted from the end with a negative `position` (`-1`, the last argument), for a

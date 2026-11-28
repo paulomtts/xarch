@@ -19,7 +19,7 @@ All notable changes to this project are written here. The format follows
   every import it cannot follow as tsc would as `unresolved`.
 - An import carries the field `unresolved` when its reader could not follow it, a filter a check may keep or skip;
   `imports.libraries` skips such an import, which names no package and is listed in the enforcement section instead.
-  No reader of Python writes one that is not relative, so no Python finding changes.
+  Python's reader marks only a relative import it cannot follow as unresolved, so no Python finding changes.
 - The fact `names-mentioned` of a file of the app also holds each declaration of the app the file imports by a name
   its own file exports it under other than its own (TypeScript's `export default function a`, `export { a as b }`),
   by its own name, so `dead-code.tests_only` no longer lists such a declaration; Python's reader writes no such
