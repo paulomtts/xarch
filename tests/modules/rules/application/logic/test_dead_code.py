@@ -3,9 +3,11 @@ from dataclasses import replace
 
 import pytest
 
+from tests.modules.rules.application.logic.checks import checked as run_checks
 from tests.modules.rules.application.logic.checks import dead_code as violations
 from tests.modules.rules.application.logic.checks import only_by_tests, untested
 from tests.modules.rules.builders import BRACE, imp, in_tests, profile, source
+from xarch.modules.rules.application.logic import expansion
 from xarch.modules.rules.domain.parsed import Class, Function, Method, Surface
 from xarch.modules.rules.domain.published import Weak
 
@@ -327,3 +329,29 @@ def test_under_a_language_whose_types_match_by_shape_tests_only_passes_over_a_ty
     file = source(RULE_TS, classes=(Class(3, "Shape", record=True),), language=language, surface=surface)
     checked = profile(dead_code=True, tests_only=True, language=language, tests_only_entry_points=entry_points)
     assert listed_only(file, uses(SERVICE, *named), checked=checked) == [f"app/{RULE_TS}:3: {name}" for name in expected]
+
+
+ANONYMOUS = (Surface("Repo", True, True), Surface("default", True, False, frozenset({"Repo"})))
+"""A surface on which the file's default export, which has no name of its own, refers to Repo."""
+
+
+@pytest.mark.parametrize("user, expected", [
+    pytest.param(source(TS_SERVICE, imp(1, "app.modules.docs.application.ports.repo", "default", language=STRUCTURAL),
+                        language=STRUCTURAL), [], id="an import of the file's default reaches what its surface does"),
+    pytest.param(source(TS_SERVICE, imp(1, "app.modules.docs.application.ports.other", "default", language=STRUCTURAL),
+                        named=frozenset({"default"}), language=STRUCTURAL), ["Repo"],
+                 id="another file's default, or the spelling default, does not"),
+])
+def test_a_default_with_no_name_of_its_own_is_used_only_by_an_import_that_resolves_to_it(user, expected):
+    checked = profile(dead_code=True, language=STRUCTURAL)
+    ports = source(BRACE_PORTS, classes=(REPO,), language=STRUCTURAL, surface=ANONYMOUS,
+                   exported=(("default", "default"),))
+    other = source("modules/docs/application/ports/other.ts", exported=(("default", "default"),), language=STRUCTURAL)
+    found = run_checks(expansion.book(checked)["dead-code"], checked, [ports, other, user], root="app")
+    assert [v.message.split(" ")[0] for v in found] == expected
+
+
+def test_a_class_with_no_name_of_its_own_that_no_import_reaches_is_listed_however_often_default_is_spelled():
+    file = source(RULE_TS, classes=(Class(3, "default"),), exported=(("default", "default"),), language=STRUCTURAL)
+    checked = profile(dead_code=True, tests_only=True, language=STRUCTURAL)
+    assert listed_only(file, uses(SERVICE, "default"), checked=checked) == [f"app/{RULE_TS}:3: default"]

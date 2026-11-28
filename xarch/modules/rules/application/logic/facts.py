@@ -16,7 +16,9 @@ turns its language's imports and names into such paths, and a fact into the app 
                         exports it under, when that is not its own (a reader's exported), by its own name, followed
                         through any file of the app that passes it on, a package file or not, by name or with every
                         name of a module but those that import withholds and those the file passing them on
-                        declares itself (as its surface says), which shadow them
+                        declares itself (as its surface says), which shadow them; a declaration its file exports
+                        with no name of its own (exported as (name, name), an anonymous default) is named
+                        only so, by `<its file's steps>:<name>`, which no file spells (see reach_name)
     import              each import as written: the module it names (path), relative, standard, type-only
     imported-name       each name an import takes, path the module and the name (the module alone for an import of
                         a whole module), the name it takes (None for a whole module); its traits are the import's,
@@ -373,7 +375,7 @@ def _exported_as(target: tuple[str, ...], name: str, known: frozenset[tuple[str,
         seen.add((at, taken))
         own = defined.exported.get(at, {}).get(taken)
         if own is not None:
-            return own
+            return _nameless(at, own) if own == taken else own
         if taken in defined.own.get(at, ()):
             return None
         relayed = defined.relayed.get(at, {}).get(taken)
@@ -381,6 +383,18 @@ def _exported_as(target: tuple[str, ...], name: str, known: frozenset[tuple[str,
             waiting.append(relayed)
         waiting += [(module, taken) for module, withheld in defined.every.get(at, ()) if taken not in withheld]
     return None
+
+
+def reach_name(steps: tuple[str, ...], name: str, file: SourceFile) -> str:
+    """The name a declaration of a file of the app is reached by: its own, but for one its file exports with no name
+    of its own (exported holds it as (name, name)), which only an import that resolves to it names, by its file's
+    steps and its name (see _nameless), which no file spells."""
+    return _nameless(steps, name) if (name, name) in file.exported else name
+
+
+def _nameless(steps: tuple[str, ...], name: str) -> str:
+    """How names-mentioned names a declaration with no name of its own: `<its file's steps, joined by />:<name>`."""
+    return f"{'/'.join(steps)}:{name}"
 
 
 def _defined(i: Import, package: tuple[str, ...], known: frozenset[tuple[str, ...]], defined: Defined,

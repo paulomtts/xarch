@@ -469,7 +469,14 @@ shapes of its own file it refers to, so those are not reported, while a declarat
 its own file, a package file or the wiring names, makes nothing used, as it makes no port used. An entry of `known` is
 no start: `known` accepts a name a test names, and a shape only such a name's surface reaches is listed by
 `tests_only` like any other a test alone uses, which a test that names it lets `known` accept. Ports and `tests_only`
-read the same starts; the trait and filter `surfaced` keep their meaning, and no check reads them.
+read the same starts; the trait and filter `surfaced` keep their meaning, and no check reads them. A declaration its
+file exports with no name of its own (an anonymous default, which the reader names `default` and writes as the pair
+(default, default)) is not compared by spelling: every file importing any anonymous default, or writing `x.default`,
+spells `default`, and so kept every anonymous default of the app used, its surface with it. `names-mentioned` names
+such a declaration only when an import resolves to it, by `<its file's steps>:<name>`, which no file spells, and the
+engine reaches it by the same key (`facts.reach_name`), with no word of TypeScript. A named default and an alias are
+named by the declaration's own name once an import resolves to them, and otherwise compared by spelling as every name
+is.
 
 ## 5. Data files
 

@@ -47,7 +47,7 @@ from dataclasses import replace
 from string import Formatter
 
 from xarch.kernel.violations import RULES, Violation
-from xarch.modules.rules.application.logic.facts import reach_scopes
+from xarch.modules.rules.application.logic.facts import reach_name, reach_scopes
 from xarch.modules.rules.application.logic.filters import Question, in_scope, question
 from xarch.modules.rules.application.logic.groups import group
 from xarch.modules.rules.application.logic.sentences import said, value
@@ -276,8 +276,14 @@ def _points(fact: Fact) -> tuple[tuple[str, ...] | str, ...] | frozenset[str]:
 
 
 def _key(read: Read, fact: Fact) -> tuple[str, ...] | str:
-    """What a fact is reached by: a file by its steps, a declaration by its name."""
-    return read.steps if fact.kind == "file" else (fact.name or "")
+    """What a fact is reached by: a file by its steps, a declaration by its name (see _named_as)."""
+    return read.steps if fact.kind == "file" else _named_as(read, fact.name or "")
+
+
+def _named_as(read: Read, name: str) -> str:
+    """The name a declaration of a file is reached by: for a file of the app, one its file exports with no name of
+    its own by its file and its name, which only an import that resolves to it names (see facts.reach_name)."""
+    return name if read.in_tests else reach_name(read.steps, name, read.file)
 
 
 def _surfaced(rule: Rule, facts: Facts, profile: Profile, reached: Reached) -> dict[int, set[str]]:
@@ -290,7 +296,7 @@ def _surfaced(rule: Rule, facts: Facts, profile: Profile, reached: Reached) -> d
             continue
         path = "/".join(read.file.path)
         used = {declaration.name for declaration in read.file.surface
-                if _by(reached.get(declaration.name), position, rule.elsewhere)
+                if _by(reached.get(_named_as(read, declaration.name)), position, rule.elsewhere)
                 or f"{path}:{declaration.name}" in rule.entries}
         found[position] = surface_reached(read.file.surface, used)
     return found

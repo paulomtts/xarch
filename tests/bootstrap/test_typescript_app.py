@@ -189,6 +189,16 @@ def test_a_declaration_of_a_barrel_of_every_name_shadows_the_name_it_passes_on(t
         ("src/core/a.ts", 1, "dead-code"), ("src/extension.ts", 3, "dead-code")]
 
 
+def test_an_anonymous_default_is_used_only_by_an_import_of_it_not_by_one_of_another_files(tmp_path):
+    files = {"src/core/h.ts": "export interface Cfg { go(): number }\n\nexport default { go: () => 1 } satisfies Cfg;\n",
+             "src/core/anon.ts": "export default { n: 1 };\n",
+             "src/extension.ts": 'import anon from "./core/anon.ts";\nimport { v } from "./vscode/v.ts";\n\n'
+                                 'export function activate(): number {\n  return v + anon.n;\n}\n'}
+    result = checked(tmp_path, files, DEAD_CODE)
+    assert (found(result), [(w.file, w.line) for w in result.enforcement.weak]) == (
+        [("src/core/h.ts", 1, "dead-code")], [("src/core/h.ts", 1), ("src/extension.ts", 4)])
+
+
 def test_a_default_export_is_not_passed_on_by_a_barrel_of_every_name_as_tsc_does_not(tmp_path):
     files = {"src/core/a.ts": "export default function a(): number {\n  return 1;\n}\n",
              "src/core/index.ts": 'export * from "./a.ts";\n',

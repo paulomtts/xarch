@@ -424,3 +424,12 @@ def test_a_test_beside_the_code_reaches_the_app_by_a_relative_import_read_from_i
     read = next(r for r in built.files if r.file is beside)
     assert [f.target for f in read.facts["import-into-app"]] == [("modules", "docs", "domain", "doc")]
     assert [f.target for f in read.facts["import-into-tests"]] == [("modules", "docs", "domain", "test_other")]
+
+
+def test_a_declaration_with_no_name_of_its_own_is_named_only_by_an_import_that_resolves_to_it():
+    anon = source("kernel/anon.ts", exported=(("default", "default"),), language=BRACE)
+    other = source("kernel/h.ts", exported=(("default", "default"),), language=BRACE)
+    user = source("modules/docs/domain/u.ts", imp(1, "app.kernel.anon", "default", language=BRACE),
+                  named=frozenset({"one", "default"}), language=BRACE)
+    files = facts_of([anon, other, user], [], replace(PROFILE, language=BRACE), "app").files
+    assert files[-1].facts["names-mentioned"][0].names == frozenset({"one", "default", "kernel/anon:default"})

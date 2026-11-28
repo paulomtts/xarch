@@ -24,7 +24,9 @@ All notable changes to this project are written here. The format follows
   its own file exports it under other than its own (TypeScript's `export default function a`, `export { a as b }`),
   by its own name, followed through any file of the app that passes it on, an index file or not, by name or with
   every name of a module (an `export * from "./a"` barrel, which the TypeScript reader marks as withholding
-  `default`, so a default export is not passed on through it, as tsc does not; a declaration of the barrel's own
+  `default`, so a default export is not passed on through it, as tsc does not; a default with no name of its own,
+  `export default {...}` or `export default class {}`, is named only by an import that resolves to it, through
+  barrels too, never by another file spelling `default` or importing another file's default; a declaration of the barrel's own
   of that name shadows the name, as in tsc, so `import { b } from "./all"` names `all.ts`'s own `b`, not an `a`
   that `a.ts` exports as `b`), so `dead-code.tests_only` no longer lists such a declaration; `import-to-definition` still follows only package files, as before. Python's reader
   writes no such export, so no Python finding changes.
