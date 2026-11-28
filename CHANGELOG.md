@@ -28,6 +28,14 @@ All notable changes to this project are written here. The format follows
 - A language's data file may say `names_files: false`, that a name an import takes is never a file of the module's
   folder, as TypeScript's does: `import { a } from "./core"` takes a from `core/index.ts` though `core/a.ts` exists.
   Left out it is true, as Python's `from m import n` imports `m/n.py`, so no Python finding changes.
+- A language's data file may say `structural: true`, that its types match by their shape and another file names a
+  declaration only when its own file exports it, as TypeScript's does. `dead-code` then takes as a port only an
+  interface its file exports, and passes over a port, and for `tests_only` an interface or object type, that what its
+  own file makes public refers to (a parameter, a return type, a property of an exported type), which the reader marks
+  with the new class field `surfaced` and the filter of that name: another file that passes an object literal uses it
+  without naming it. A reference from the type itself, or from a ring of interfaces and object types that refer only to
+  each other, does not count. Left out it is false, and Python's reader marks no class surfaced, so no Python finding
+  changes.
 - A key that reads a keyword argument (`title`, `body` or a row `id` by `keyword`, a mock spec by `keyword`) needs
   `call.keywords`, and is refused at that entry under a language whose reader does not supply it, such as TypeScript;
   Python supplies it, so no Python profile changes. `profile explain testing.preset` names in its example a preset

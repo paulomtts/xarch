@@ -55,6 +55,9 @@ and, all optional, the tokens of its code the checks and the docs need (empty: t
                    a wrapper type
     names_files    whether a name an import takes from a module names the file of that name below the module's
                    folder when there is one: true or false; optional, true when left out
+    structural     whether its types match by their shape and another file names a declaration only when its own
+                   file exports it: a port is then one its file makes public, and one the public surface of its own
+                   file refers to (the reader marks it surfaced) is used; true or false; optional, false when left out
     importing      how a file imports a name from another file of the app: {dotted} stands for that file's dotted
                    path, or {path} for its path from the importing file, {name} for the name
     writing        how a row of a table of cases is written, a map of one-line templates, each optional: call, a
@@ -107,7 +110,7 @@ from xarch.profile_values.language import (
 KEYS = ("title", "extensions", "package_files", "interface", "dynamic", "dynamic_attributes", "namespace", "cache", "standard", "name",
         "package", "member", "private", "special", "call", "nothing", "unannotated", "comments", "directives", "shebang",
         "encoding", "branching", "importing", "supplies", "immutable", "branching_expressions", "writing", "worked",
-        "names_files")
+        "names_files", "structural")
 REQUIRED = ("title", "extensions", "namespace", "standard")
 JOINED = ("name", "package", "member")
 """The keys that say how an outside name is written: given together or not at all."""
@@ -220,6 +223,9 @@ def language_of(name: str, document: Any) -> Language:
     names_files = document.get("names_files", True)
     if not isinstance(names_files, bool):
         problems.append("names_files: must be true or false")
+    structural = document.get("structural", False)
+    if not isinstance(structural, bool):
+        problems.append("structural: must be true or false")
     if problems:
         raise InvalidArchitecture(source, problems)
     checked = CheckedLanguage(title=title, extensions=extensions or (), package_files=package_files,
@@ -229,7 +235,8 @@ def language_of(name: str, document: Any) -> Language:
                               shebang=tokens["shebang"], encoding=encoding, branching=branching, supplies=supplies,
                               importing=importing, immutable=immutable, branching_expressions=expressions,
                               names=names, package=package, member=member, unannotated=unannotated,
-                              writing=writing, worked=worked, names_files=names_files)
+                              writing=writing, worked=worked, names_files=names_files,
+                              structural=structural)
     return Language(name, checked, namespace, standard, cache, names)
 
 

@@ -1,11 +1,11 @@
 """Small TypeScript projects checked through the wired app: each rule fires on TypeScript as it does on Python (an
 import a part may not make, an outside package it does not list, a global it may never use, a test in no tier, a file
 of a part imported only as a package, a file in no part, an export only the tests name, a name of a shared part one
-user imports), a computed import is listed unresolved and breaks no libraries rule, and `xarch where` answers for a
-.ts path. A name an import takes is never read as a file (spec B2, corrected: the language's data file says
-names_files: false): a name imported from a file beside a folder of that name is a name of that file (whose path the
-engine reads as the folder's, so the folder's part claims it), and one imported from a folder is a name of its index
-file, though the folder holds a file of that name."""
+user imports), a type used by its shape is no dead code (structural: true), a computed import is listed unresolved
+and breaks no libraries rule, and `xarch where` answers for a .ts path. A name an import takes is never read as a
+file (spec B2, corrected: the language's data file says names_files: false): a name imported from a file beside a
+folder of that name is a name of that file (whose path the engine reads as the folder's, so the folder's part claims
+it), and one imported from a folder is a name of its index file, though the folder holds a file of that name."""
 from pathlib import Path
 
 import pytest
@@ -123,6 +123,24 @@ def test_a_declaration_another_file_imports_by_the_name_it_is_exported_under_is_
     result = checked(tmp_path, files, DEAD_CODE)
     assert (found(result), [(w.file, w.line, w.rule) for w in result.enforcement.weak]) == (
         [], [("src/extension.ts", 3, "dead-code")])
+
+
+@pytest.mark.parametrize("core, dead, weak", [
+    pytest.param("interface Pending { resolve(): void }\n\nexport function a(): number {\n  return 1;\n}\n", [], [],
+                 id="an interface its file does not export is no port"),
+    pytest.param("export interface Lookups { exists(p: string): boolean }\n\n"
+                 "export function a(l: Lookups): number {\n  return 1;\n}\n", [], [],
+                 id="an exported port its file's exported function takes is used by its shape"),
+    pytest.param("export interface Shape { a: number }\n\nexport function a(): Shape[] {\n  return [];\n}\n", [], [],
+                 id="an exported shape its file's exported function returns is not only the tests'"),
+    pytest.param("export interface Lookups { exists(p: string): boolean }\n\nexport function a(): number {\n"
+                 "  return 1;\n}\n", [("src/core/a.ts", 1, "dead-code")], [("src/core/a.ts", 1, "dead-code")],
+                 id="an exported port nothing refers to is still a port nothing names, and only the tests'"),
+])
+def test_a_typescript_type_used_by_its_shape_is_no_dead_code(tmp_path, core, dead, weak):
+    result = checked(tmp_path, {"src/core/a.ts": core}, DEAD_CODE)
+    assert (found(result), [(w.file, w.line, w.rule) for w in result.enforcement.weak if w.file != "src/extension.ts"]) == (
+        dead, weak)
 
 
 def test_a_computed_import_is_unresolved_and_no_libraries_finding(tmp_path):

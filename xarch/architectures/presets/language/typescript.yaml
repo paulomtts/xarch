@@ -63,6 +63,12 @@ package_files: [index.ts, index.tsx]
 # `import { y } from "./core/x.ts"` takes y from core/x.ts though core/x/y.ts exists, and `import { a } from "./core"`
 # takes a from core/index.ts though core/a.ts exists, as tsc reads them.
 names_files: false
+# structural: true, since a type matches by its shape: another file passes an object literal where an interface is
+# asked for without ever naming it, and names a declaration only when its own file exports it. So an interface its file
+# does not export is no port (no other file could name it), and one that what its own file makes public refers to (the
+# reader marks it surfaced: a parameter, a return type, a property of an exported type) is used by whoever uses that
+# surface, for dead-code's ports and its tests_only alike.
+structural: true
 interface: [{keyword: interface}]
 dynamic: ["node:module#createRequire"]
 dynamic_attributes: ["globalThis#Reflect.get"]

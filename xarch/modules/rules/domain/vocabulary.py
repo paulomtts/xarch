@@ -194,6 +194,8 @@ FIELDS: dict[str, str] = {
     "unreadable": "whether a file could not be read as text at all",
     "doc": "whether a comment is a doc comment",
     "public": "whether the name is for other files to use, as the language decides it",
+    "surfaced": "whether what the public surface of a class's own file reaches refers to it, as the language's reader "
+                "says (a signature or a type its file makes public uses it)",
     "lines": "how many lines a file holds",
     "parameters": "the parameters of a function in the order it declares them, each with its name, its annotation as "
                   "written (empty where it has none, or the language writes none) and whether it has a default",
@@ -268,7 +270,8 @@ KINDS: tuple[Kind, ...] = (
     Kind("comment", "each comment, its text as written", ("line", "text", "marker", "doc"), needs=("comment",),
          field_needs={"doc": ("comment.doc",)}),
     Kind("class", "each class defined at the top level of a file", ("line", "name", "mentions", "exception", "record",
-                                                                    "interface", "immutable", "public", "bases"),
+                                                                    "interface", "immutable", "public", "surfaced",
+                                                                    "bases"),
          needs=("class",), field_needs={"mentions": ("class.named",), "exception": _CLASS_EXCEPTION,
                                         "record": ("class.record",),
                                         "interface": ("class.interface",), "immutable": ("class.immutable",),
@@ -346,6 +349,8 @@ FILTERS: tuple[Filter, ...] = (
            FACT, ("bases",), value=PATTERN),
     Filter("record", "the class is a record, as the language's reader decides", FACT, ("record",)),
     Filter("interface", "the class is an interface: the language marks it as one", FACT, ("interface",)),
+    Filter("surfaced", "the class is one what the public surface of its own file reaches refers to, as the language's "
+                       "reader says: its file's users use it without naming it", FACT, ("surfaced",)),
     Filter("immutable", "the class is an immutable record: one of its bases, or one of its decorators called with the "
                         "keywords written beside it, is a name the language marks immutable records with", FACT,
            ("immutable",)),

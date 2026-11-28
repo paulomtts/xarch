@@ -221,3 +221,42 @@ def test_with_several_prefixes_a_fake_of_any_of_them_no_test_names_is_reported()
     assert problems([PORTS, uses(SERVICE, "Repo", "Notifier")], tests[:1], two) == [
         "tests/fakes/repo.py:1: FakeRepo is a fake that no test names (dead-code)",
         "tests/fakes/repo.py:4: InMemoryStore is a fake that no test names (dead-code)"]
+
+
+STRUCTURAL = replace(BRACE, structural=True)
+"""A language whose types match by their shape, as TypeScript's data file says."""
+BRACE_PORTS = "modules/docs/application/ports/repo.ts"
+
+
+def brace_ports(*classes: Class, language=STRUCTURAL) -> list[str]:
+    checked = profile(dead_code=True, language=language)
+    ports = source(BRACE_PORTS, classes=classes, language=language)
+    return [str(v) for v in violations([ports, source(SERVICE.replace(".py", ".ts"), language=language)], [], checked,
+                                       True)]
+
+
+@pytest.mark.parametrize("language, cls, expected", [
+    pytest.param(STRUCTURAL, replace(REPO, public=False), [], id="structural: one its file does not export is no port"),
+    pytest.param(STRUCTURAL, replace(REPO, surfaced=True), [],
+                 id="structural: one its own file's public surface refers to is used"),
+    pytest.param(STRUCTURAL, REPO, ["Repo"], id="structural: an exported one that nothing refers to is still a port"),
+    pytest.param(BRACE, replace(REPO, public=False), ["Repo"], id="by name: one not public is still a port"),
+    pytest.param(BRACE, replace(REPO, surfaced=True), ["Repo"], id="by name: what the reader says surfaced is not read"),
+])
+def test_under_a_language_whose_types_match_by_shape_a_port_is_one_its_file_exports_and_its_surface_does_not_use(
+        language, cls, expected):
+    assert brace_ports(cls, language=language) == [
+        f"app/{BRACE_PORTS}:3: {name} is a port that nothing else in the app names (dead-code)" for name in expected]
+
+
+@pytest.mark.parametrize("language, surfaced, expected", [
+    pytest.param(STRUCTURAL, True, [], id="structural: one its own file's public surface refers to is used"),
+    pytest.param(STRUCTURAL, False, ["Shape"], id="structural: one nothing refers to is listed"),
+    pytest.param(BRACE, True, ["Shape"], id="by name: what the reader says surfaced is not read"),
+])
+def test_under_a_language_whose_types_match_by_shape_tests_only_passes_over_a_type_its_surface_uses(
+        language, surfaced, expected):
+    path = "modules/docs/application/logic/rule.ts"
+    file = source(path, classes=(Class(3, "Shape", record=True, surfaced=surfaced),), language=language)
+    assert listed_only(file, checked=profile(dead_code=True, tests_only=True, language=language)) == [
+        f"app/{path}:3: {name}" for name in expected]

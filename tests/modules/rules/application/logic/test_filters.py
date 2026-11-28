@@ -110,6 +110,8 @@ def accepting(name: str) -> object:
     pytest.param("named dump", SERVICE, "call", [6], PROFILE, None, id="named: a call by its callee's last name"),
     pytest.param("record", DOMAIN, "class", [8], PROFILE, None, id="record"),
     pytest.param("interface", PORTS, "class", [2], PROFILE, None, id="interface"),
+    pytest.param("surfaced", PORTS, "class", [2], PROFILE, None, id="surfaced: a class the reader marks so"),
+    pytest.param("surfaced", DOMAIN, "class", [], PROFILE, None, id="surfaced: never one it does not mark"),
     pytest.param("type-only", PORTS, "import", [3], PROFILE, None, id="type-only"),
     pytest.param("type-only", PORTS, "imported-name", [3], PROFILE, None, id="type-only: of a name an import takes"),
     pytest.param("type-only", DOMAIN, "import", [], PROFILE, None, id="type-only: no import made when the code runs"),

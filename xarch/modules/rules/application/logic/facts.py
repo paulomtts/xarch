@@ -38,7 +38,8 @@ turns its language's imports and names into such paths, and a fact into the app 
     comment             each comment, text as written, name the marker it opens with; doc when it is a doc comment
     class               each class defined at the top level, name its name, names those its bases and body mention;
                         exception, record, interface and immutable when it is one (below); public when the reader
-                        says it is public; bases every class it derives from, however far (below)
+                        says it is public; surfaced when the reader says what the public surface of its own file
+                        reaches refers to it; bases every class it derives from, however far (below)
     function            each function defined at the top level or in a class of the top level, name its name, path
                         its class and its name; top-level when it is in no class; public when the reader says it is
                         public; forwards when it is a method the reader says only forwards, text the callee it
@@ -367,7 +368,7 @@ def _class(cls: Class, read: Read, defined: Defined, ports: dict[str, Class]) ->
     exception = (read.steps, cls.name) in defined.exceptions and not read.in_tests
     return frozenset(n for n, on in (("exception", exception), ("record", cls.record),
                                      ("interface", ports.get(cls.name) is cls), ("immutable", cls.immutable),
-                                     ("public", cls.public)) if on)
+                                     ("public", cls.public), ("surfaced", cls.surfaced)) if on)
 
 
 def _built(func: tuple[str, ...], defined: Defined) -> frozenset[str]:

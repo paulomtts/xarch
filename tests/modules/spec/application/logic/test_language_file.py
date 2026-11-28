@@ -44,7 +44,7 @@ LISTS = {"modules": [], "reserved": [], "builtins": []}
 """A standard that lists nothing, to which a test adds the lists it needs."""
 KEYS_USED = ("branching, branching_expressions, cache, call, comments, directives, dynamic, dynamic_attributes, encoding, extensions, "
              "immutable, importing, interface, member, name, names_files, namespace, nothing, package, package_files, private, "
-             "shebang, special, standard, supplies, title, unannotated, worked, writing")
+             "shebang, special, standard, structural, supplies, title, unannotated, worked, writing")
 """The keys of a data file, as the unknown-key text lists them."""
 COMMENTS = "comments: each form is {line: <marker>}, {block: [<open>, <close>]} or {doc: [<open>, <close>]}"
 EXTENSIONS = "extensions: must be a non-empty list of endings, each starting with a dot"
@@ -92,6 +92,29 @@ def test_the_shipped_languages_say_whether_an_imported_name_may_name_a_file(pres
     document = yaml.safe_load(resources.files("xarch").joinpath("architectures", "presets", "language", f"{preset}.yaml")
                               .read_text(encoding="utf-8"))
     assert language_of(preset, document).checked.names_files is names_files
+
+
+@pytest.mark.parametrize("given, structural", [
+    pytest.param({}, False, id="left out: a type is used by its name"),
+    pytest.param({"structural": False}, False, id="false"),
+    pytest.param({"structural": True}, True, id="true: a type is used by its shape, and named only when exported"),
+])
+def test_whether_types_match_by_their_shape_is_read_from_the_document(given, structural):
+    assert language_of("pascal", DOCUMENT | given).checked.structural is structural
+
+
+def test_structural_that_is_not_true_or_false_is_refused():
+    assert refused(DOCUMENT | {"structural": "yes"}) == ["structural: must be true or false"]
+
+
+@pytest.mark.parametrize("preset, structural", [
+    pytest.param("python", False, id="python: a port is used where it is named"),
+    pytest.param("typescript", True, id="typescript: a type matches by its shape"),
+])
+def test_the_shipped_languages_say_whether_types_match_by_their_shape(preset, structural):
+    document = yaml.safe_load(resources.files("xarch").joinpath("architectures", "presets", "language", f"{preset}.yaml")
+                              .read_text(encoding="utf-8"))
+    assert language_of(preset, document).checked.structural is structural
 
 
 def test_every_problem_of_a_document_is_listed_naming_the_preset():

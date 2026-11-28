@@ -156,7 +156,10 @@ class CheckedLanguage:
     runtime (empty: no module is standard); name, how a profile names the language; predefined, the names it binds
     without an import, which the reader is handed (spec fills both); names_files, whether a name an import takes from
     a module names the file of that name below the module's folder when there is one (false: an imported name is
-    always a name the module binds)."""
+    always a name the module binds); structural, whether its types match by their shape and another file names a
+    declaration only when its own file exports it, so that a port is one its file makes public, and one what the
+    public surface of its own file reaches refers to (the reader marks it surfaced) is used by those who use that
+    surface without naming it (false: a type is used where it is named)."""
     title: str = ""
     extensions: tuple[str, ...] = ()
     package_files: tuple[str, ...] = ()
@@ -186,6 +189,7 @@ class CheckedLanguage:
     name: str = ""
     predefined: frozenset[str] = frozenset()
     names_files: bool = True
+    structural: bool = False
 
     @property
     def marks(self) -> Marks:

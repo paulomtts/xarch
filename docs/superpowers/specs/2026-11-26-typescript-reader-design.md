@@ -399,6 +399,22 @@ ports and plain data shapes alike, and most of pjx-ls's 39 interfaces are shapes
 the place that knows TypeScript, so it decides. The mark in the data file stays `{keyword: interface}`, and the data
 file's comment says what the reader adds. The user confirmed this rule (section 10).
 
+**Corrected during implementation: a port used by its shape.** TypeScript matches a type by its shape, so another file
+passes an object literal where `Lookups` is asked for without ever naming it, and `dead-code` reported all 7 of
+pjx-ls's ports (`Pending`, `Process`, `SessionOptions`, `Lookups`, `RuffRequest`, `ServerProcess`, `ServerOptions`) as
+named by nothing, though each is in use; `tests_only` listed 20 interfaces and object types the same way. The data file
+now says `structural: true`, and the engine reads two things from it, with no word of TypeScript: a port is an interface
+its file makes public (one not exported, such as `Pending`, no other file can name), and a port, or for `tests_only` a
+class, the reader marks `surfaced` is used. The reader marks an interface or object type surfaced when what its file
+exports reaches it through the type names of exported signatures and types (a parameter, a return type, a constructor
+parameter, a public member of an exported class, a property of an exported interface, a type alias, a variable's
+annotation), and through those of the declarations of its file they name in turn, exported or not; never through a
+body. A reference from the shape itself does not count, nor does a ring of shapes that refer only to each other (two
+exported interfaces that name each other and nothing else exported reaches are both still reported); a class in a ring
+does count, since `tests_only` holds the class to account itself, and when nothing uses the class it is listed, and the
+shape after it once it is gone. A class is never surfaced: the user's ruling of 4.5 (methods make a port, fields only a
+record) is unchanged. Python's data file says `structural: false`, so no Python finding changes.
+
 ## 5. Data files
 
 ### 5.1 `xarch/architectures/presets/language/typescript.yaml`
@@ -714,6 +730,9 @@ written down which.
     `extension.ts` deactivate.
   - Type aliases that are unions or function types are no classes, so some of these drop out. Constants are not read.
   - Interfaces with methods that no other file names are reported as ports no other file names.
+    *Corrected during implementation:* none is. TypeScript matches types by their shape (4.5, a port used by its
+    shape), and each of these is either not exported or referred to by what its own file exports, as are every one of
+    the interfaces and object types above, so `tests_only` lists only `strayBraceAfterBlockOpener` and `deactivate`.
   - `deactivate` is called by VS Code, so a `known:` entry cannot accept it (known needs a test to name it). It stays
     weak. *Corrected during implementation:* `activate` is no dead code: `vscode/python-env.ts` and
     `vscode/virtual-documents.ts` name it as a property (`extension.activate()`).
@@ -727,7 +746,9 @@ written down which.
 - **Overall:** non-zero exit for the 6 violations (the vendored corpus json has 6 `V` rows: the 2 `never-use`, the 1
   `tiers` and 3 `dead-code` findings that report `Process`, `SessionOptions` and `Lookups`, core's interfaces of
   function-typed properties that no other file names, as ports nothing else names). *Corrected during implementation:*
-  this was 3. `--strict` also fails on the weak dead-code findings and the one
+  this was 3. *Corrected again during implementation:* the 3 `dead-code` findings are gone (4.5, a port used by its
+  shape), so the corpus json has 3 `V` rows, and its `W` rows are `strayBraceAfterBlockOpener` and `deactivate`.
+  `--strict` also fails on the weak dead-code findings and the one
   `dynamic`. Nothing of xarch's own stands in the way: every key the profile sets reads only exact facts. So
   `--strict` passes once pjx-ls fixes or accepts its own findings, which is the goal the user set. Making pjx-ls pass
   is not this scope.

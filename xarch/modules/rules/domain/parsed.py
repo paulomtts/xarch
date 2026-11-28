@@ -145,7 +145,9 @@ class Class:
     InterfaceMark); public: it is for other files to use, as the language's reader says; record: it is a record, as the
     language's reader says; base_names: each of its bases by the name it is written with, its last step ("" for a base
     that is no name), in the order of bases, so that a base no import binds, such as a class of its own file, is still
-    named."""
+    named; surfaced: what the public surface of its own file reaches refers to it, as the language's reader says (one
+    whose types match by their shape says so of an interface or object type that a signature or a type its file
+    makes public uses, so that the file's users use it without naming it; a reader that says none leaves it false)."""
     line: int
     name: str
     bases: tuple[Ref, ...] = ()
@@ -160,6 +162,7 @@ class Class:
     public: bool = True
     record: bool = False
     base_names: tuple[str, ...] = ()
+    surfaced: bool = False
 
 
 @dataclass(frozen=True)
