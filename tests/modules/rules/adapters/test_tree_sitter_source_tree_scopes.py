@@ -36,6 +36,10 @@ def test_a_type_and_a_value_of_one_name_are_read_each_in_its_space(tmp_path):
                  id="a namespace import"),
     pytest.param("a.ts", 'import * as vscode from "vscode";\nvscode["window"].x;', Use(2, ("vscode", "window", "x"), 1),
                  id="a literal index"),
+    pytest.param("a.ts", 'import * as vscode from "vscode";\nvscode.workspace.folders![0].uri;',
+                 Use(2, ("vscode", "workspace", "folders", "0", "uri"), 1), id="a number index"),
+    pytest.param("a.ts", 'import * as vscode from "vscode";\nvscode.workspace.folders?.[0]?.uri;',
+                 Use(2, ("vscode", "workspace", "folders", "0", "uri"), 1), id="a number index on an optional chain"),
     pytest.param("a.ts", 'import { now } from "m";\nconst clock = now;\nclock();', Use(3, ("m", "now"), 2), id="a plain rebinding"),
     pytest.param("a.tsx", 'import { Foo } from "./foo.tsx";\nconst e = <Foo />;', Use(2, ("src", "foo", "Foo"), 0), id="a JSX element"),
     pytest.param("a.ts", 'import * as cp from "node:child_process";\ncp[name]();',
@@ -47,6 +51,18 @@ def test_a_type_and_a_value_of_one_name_are_read_each_in_its_space(tmp_path):
 ])
 def test_a_name_reaches_what_binds_it(tmp_path, name, text, use):
     assert use in read_a(tmp_path, text, name).uses
+
+
+@pytest.mark.parametrize("index", ["0", "12"])
+def test_a_member_read_by_a_number_written_whole_is_no_computed_member(tmp_path, index):
+    text = f'import * as vscode from "vscode";\nvscode.workspace.folders![{index}].uri;'
+    assert not [u for u in read_a(tmp_path, text).uses if u.name == ("globalThis", "Reflect", "get")]
+
+
+@pytest.mark.parametrize("index", ["0x1", "1.5", "1_0", "i + 1"])
+def test_a_member_read_by_a_number_in_another_form_is_a_computed_member(tmp_path, index):
+    text = f'import * as vscode from "vscode";\nvscode.workspace.folders[{index}];'
+    assert Use(2, ("globalThis", "Reflect", "get"), 0, ("vscode", "workspace", "folders")) in read_a(tmp_path, text).uses
 
 
 @pytest.mark.parametrize("text, never", [

@@ -377,6 +377,8 @@ _LITERALS = frozenset({"string", "number", "true", "false", "null", "undefined"}
 """The nodes of a literal written whole."""
 _CHAINS = frozenset({"member_expression", "subscript_expression", "non_null_expression"})
 """The nodes a chain of members on a name is made of."""
+_DECIMAL = re.compile(r"0|[1-9][0-9]*")
+"""A whole number written in decimal digits alone, which names the member its digits spell."""
 _ESCAPE = re.compile(r"\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|\r\n|[\s\S])")
 """An escape of a string: a backslash and what follows it."""
 _ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0", "\n": "", "\r\n": "",
@@ -1318,11 +1320,11 @@ class _Reading:
                 self.binders.add(name.id)
             return inner
         if kind in _CHAINS:
-            if kind == "subscript_expression" and not _literal_index(node):
+            if kind == "subscript_expression" and not _literal_index(node, self.source):
                 base, attrs = _chain(node.child_by_field_name("object"), self.source)
                 if base.type == "identifier":
                     self.events.append(("dynamic", node, self._text(base), attrs, at.chain))
-            if parent is not None and _continues(parent, node):
+            if parent is not None and _continues(parent, node, self.source):
                 return inner
             base, attrs = _chain(node, self.source)
             if base.type == "identifier" and attrs:
@@ -1475,8 +1477,9 @@ def _chain(node: Any, source: _Text) -> tuple[Any, tuple[str, ...]]:
         elif node.type == "nested_type_identifier":
             attrs.append(_written(node.child_by_field_name("name"), source))
             node = node.named_children[0]
-        elif node.type == "subscript_expression" and _literal_index(node):
-            attrs.append(_written(node.child_by_field_name("index"), source)[1:-1])
+        elif node.type == "subscript_expression" and _literal_index(node, source):
+            index = node.child_by_field_name("index")
+            attrs.append(_written(index, source) if index.type == "number" else _written(index, source)[1:-1])
             node = node.child_by_field_name("object")
         elif node.type == "non_null_expression":
             node = node.named_children[0]
@@ -1484,10 +1487,12 @@ def _chain(node: Any, source: _Text) -> tuple[Any, tuple[str, ...]]:
             return node, tuple(reversed(attrs))
 
 
-def _literal_index(node: Any) -> bool:
-    """Whether a subscript reads its member by a string written whole."""
+def _literal_index(node: Any, source: _Text) -> bool:
+    """Whether a subscript reads its member by a string written whole, or by a whole number written in decimal digits
+    alone, whose text is the member's name (`a[0]` reads `a["0"]`); a number in any other form is read as computed."""
     index = node.child_by_field_name("index")
-    return index is not None and _whole_string(index)
+    return index is not None and (_whole_string(index) or (index.type == "number" and _DECIMAL.fullmatch(
+        _written(index, source)) is not None))
 
 
 def _whole_string(node: Any) -> bool:
@@ -1496,10 +1501,10 @@ def _whole_string(node: Any) -> bool:
         child.type == "template_substitution" for child in node.named_children))
 
 
-def _continues(parent: Any, node: Any) -> bool:
+def _continues(parent: Any, node: Any, source: _Text) -> bool:
     """Whether the parent goes on with the chain of members node is."""
     return parent.type == "non_null_expression" or (
-        (parent.type == "member_expression" or (parent.type == "subscript_expression" and _literal_index(parent)))
+        (parent.type == "member_expression" or (parent.type == "subscript_expression" and _literal_index(parent, source)))
         and _child_is(parent, "object", node))
 
 
