@@ -34,8 +34,11 @@ All notable changes to this project are written here. The format follows
 - A language's data file may say `structural: true`, that its types match by their shape and another file names a
   declaration only when its own file exports it, as TypeScript's does. `dead-code` then takes as a port only an
   interface its file exports, and passes over a port, and for `tests_only` an interface or object type, that what its
-  own file makes public refers to (a parameter, a return type, a property of an exported type), with the filter
-  `surfaced`: another file that passes an object literal uses it without naming it. The reader says only what each
+  own file makes public refers to (a parameter, a return type, a property of an exported type, a type parameter's
+  constraint or default, a protected or static member, an arrow a public field holds, a method of an exported object
+  literal, an ambient declaration, the type arguments of a call or a `new` an exported const holds, what an exported
+  default expression satisfies, a conditional or mapped type, an exported member of a namespace; never a body), with
+  the filter `surfaced`: another file that passes an object literal uses it without naming it. The reader says only what each
   declaration of the top level refers to (`SourceFile.surface`); the engine works out what that reaches once per file,
   each declaration's references read once, so a file of 3000 interfaces that all refer to each other costs as much as
   one that refers to nothing. A reference from the type itself, or from a ring of interfaces and object types that

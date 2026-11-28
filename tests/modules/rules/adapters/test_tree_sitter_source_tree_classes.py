@@ -130,8 +130,8 @@ P = "export interface P { a: number }\n"
     pytest.param(P + "export class C { field: P | null = null; }", {"C": {"P"}}, id="a public field"),
     pytest.param(P + "export class C implements P { a = 1; }", {"C": {"P"}}, id="what a class implements"),
     pytest.param(P + "export class C { private last: P | null = null; }", {"C": set()}, id="a private field"),
-    pytest.param(P + "export class C { protected m(p: P) {} #n(p: P) {} private o(p: P) {} }", {"C": set()},
-                 id="methods that are not public"),
+    pytest.param(P + "export class C { #n(p: P) {} private o(p: P) {} }", {"C": set()},
+                 id="methods that are private"),
     pytest.param(P + "export class C { private constructor(p: P) {} }", {"C": set()}, id="a private constructor"),
     pytest.param(P + "export function f() { const p: P = { a: 1 }; return p; }", {"f": set()},
                  id="a body is no signature"),
@@ -180,3 +180,91 @@ def test_each_declaration_of_the_surface_says_whether_its_file_exports_it_and_wh
     surface = read_ts(tmp_path, {"src/a.ts": text}, "a.ts").surface
     assert {s.name: (s.public, s.shape) for s in surface if s.name in flags} == flags
 
+
+Q = "export interface Q { b: number }\nexport interface R { c: number }\n"
+"""Two exported interfaces more, for the rows that refer to several."""
+
+
+@pytest.mark.parametrize("text, refers", [
+    pytest.param(P + "export function f<T extends P>(x: T): T {}", {"f": {"P"}}, id="a type parameter's constraint"),
+    pytest.param(P + "export function f<T = P>(): T {}", {"f": {"P"}}, id="a type parameter's default"),
+    pytest.param(P + "export interface I<T extends P> { t: T }", {"I": {"P"}}, id="an interface's type parameter"),
+    pytest.param(P + "export type A<T extends P = P> = T[];", {"A": {"P"}}, id="a type alias's type parameter"),
+    pytest.param(P + "export class C<T extends P> {}", {"C": {"P"}}, id="a class's type parameter"),
+    pytest.param(P + "export class C { m<T extends P>(x: T): void {} }", {"C": {"P"}},
+                 id="a method's type parameter"),
+    pytest.param(P + "export const handlers = { run(o: P): void {} };", {"handlers": {"P"}},
+                 id="a method of an exported object literal"),
+    pytest.param(P + "export const h = { a: { b: (o: P) => 1 } };", {"h": {"P"}},
+                 id="an arrow in an object literal nested in one"),
+    pytest.param(P + "export const z = [{} as P];", {"z": {"P"}}, id="an as in an array literal"),
+    pytest.param(P + "export class C { public handler = (o: P): void => {}; }", {"C": {"P"}},
+                 id="an arrow a public field holds"),
+    pytest.param(P + "export class C { m = new Map<string, P>(); }", {"C": {"P"}},
+                 id="the type arguments of what a public field holds"),
+    pytest.param(P + "export class C { static s: P; }", {"C": {"P"}}, id="a static member"),
+    pytest.param(P + "export class C { protected m(p: P) {} }", {"C": {"P"}},
+                 id="a protected member, which a subclass in another file uses"),
+    pytest.param(P + "export abstract class C { abstract m(): P; }", {"C": {"P"}}, id="an abstract method"),
+    pytest.param(P + "export class C { [k: string]: P }", {"C": {"P"}}, id="an index signature of a class"),
+    pytest.param(P + "export class C { static { const p: P = x; } m() { const q: P = x; } }", {"C": set()},
+                 id="a static block and a method's body are bodies"),
+    pytest.param(P + "export default class { m(o: P) {} }", {"default": {"P"}}, id="an anonymous default class"),
+    pytest.param(P + Q + "import { Base } from './base.ts';\nexport class C extends Base<P> implements Q, X<R> {}",
+                 {"C": {"P", "Q", "R"}}, id="the type arguments of what a class extends and implements"),
+    pytest.param(P + "export declare function amb(o: P): void;", {"amb": {"P"}}, id="an ambient function"),
+    pytest.param(P + "export declare const c: P;", {"c": {"P"}}, id="an ambient const"),
+    pytest.param(P + "export declare class D { m(o: P): void }", {"D": {"P"}}, id="an ambient class"),
+    pytest.param(P + "declare function create<X>(): X;\nexport const x = create<P>(), y = new Map<string, P>();",
+                 {"x": {"P", "create"}, "y": {"P"}}, id="the type arguments of a call and a new an exported const holds"),
+    pytest.param(P + "export default { m: () => 1 } satisfies P;", {"default": {"P"}},
+                 id="what an exported default expression satisfies"),
+    pytest.param(P + "export default {} as P;", {"default": {"P"}}, id="what an exported default expression is cast to"),
+    pytest.param(P + "const d: P = x;\nexport default d;", {"d": {"P"}, "default": {"d"}},
+                 id="a default that names a declaration"),
+    pytest.param(P + Q + "export type M<T> = T extends P ? Q : { [K in keyof T]: R };", {"M": {"P", "Q", "R"}},
+                 id="a conditional type and a mapped type"),
+    pytest.param(P + "export type K = keyof P | P['a'] | [P, number?] | ((p: P) => void) | (new () => P);",
+                 {"K": {"P"}}, id="keyof, an indexed access, a tuple, a function type and a constructor type"),
+    pytest.param(P + "export function is(x: unknown): x is P {}", {"is": {"P"}}, id="a type predicate"),
+    pytest.param(P + "const sys: P = x;\nexport function f(): typeof sys {}", {"f": {"sys"}, "sys": {"P"}},
+                 id="typeof names a declaration of the file"),
+    pytest.param(P + "function make(): P { return x; }\nexport const m = make();", {"m": {"make"}, "make": {"P"}},
+                 id="a call an exported const holds names what it calls"),
+    pytest.param(P + "const a: P = x;\nexport const o = { a, ...b };", {"o": {"a"}},
+                 id="a shorthand property and a spread"),
+    pytest.param(P + "const D: P = x;\nexport function f(o = D) {}", {"f": {"D"}}, id="a parameter's default"),
+    pytest.param(P + "export const K = class { m(o: P) {} };", {"K": {"P"}}, id="a class expression"),
+    pytest.param(P + "function make(): P { return x; }\nexport const f = (o: number) => make();", {"f": set()},
+                 id="an arrow's expression is its body"),
+    pytest.param(P + "const o = 1;\nexport function f(o: number, { a }: { a: 1 }) {}", {"f": set()},
+                 id="what a parameter binds is no reference"),
+    pytest.param(P + "export namespace N { export function f(o: P): void {} }", {"N": {"P"}},
+                 id="an exported member of a namespace"),
+    pytest.param(P + "export namespace N { function g(o: P) {} }", {"N": set()},
+                 id="a member a namespace does not export"),
+    pytest.param(P + "export declare namespace N { function g(o: P): void; }", {"N": {"P"}},
+                 id="every member of an ambient namespace"),
+    pytest.param(P + "namespace N { export interface J { p: P } }\nexport function f(x: N.J): void {}",
+                 {"f": {"N"}, "N": {"P"}}, id="a member of a namespace of the file leads to the namespace"),
+    pytest.param(P + "export enum E { A = 1 }", {"E": set()}, id="an enum"),
+])
+def test_the_surface_reads_every_type_position_a_declaration_shows_its_files_users(tmp_path, text, refers):
+    surface = read_ts(tmp_path, {"src/a.ts": text}, "a.ts").surface
+    declared = {declaration.name for declaration in surface}
+    assert {s.name: s.refers & declared for s in surface if s.name in refers} == refers
+
+
+@pytest.mark.parametrize("text", [
+    pytest.param(P + "declare global { interface Window { k: P } }", id="a global augmentation"),
+    pytest.param(P + 'declare module "x" { export function g(o: P): void }', id="a module augmentation"),
+])
+def test_an_augmentation_is_public_surface_that_binds_no_name(tmp_path, text):
+    surface = read_ts(tmp_path, {"src/a.ts": text}, "a.ts").surface
+    assert [(s.name, s.public, s.shape, "P" in s.refers) for s in surface] == [("P", True, True, False),
+                                                                             ("", True, False, True)]
+
+
+def test_a_statement_that_declares_nothing_is_no_declaration_of_the_surface(tmp_path):
+    text = 'import { a } from "./b.ts";\nexport * from "./c.ts";\nexport { a };\nf();\nif (a) {}\n' + P
+    assert [s.name for s in read_ts(tmp_path, {"src/a.ts": text}, "a.ts").surface] == ["P"]

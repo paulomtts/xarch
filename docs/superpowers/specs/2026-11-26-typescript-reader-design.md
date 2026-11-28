@@ -434,6 +434,23 @@ shapes that reaches, with no word of TypeScript: the rings of declarations that 
 (Tarjan's), then each ring in order of the rings that lead to it, so each declaration's references are read once. A
 row pins that count on such a file.
 
+**Corrected during implementation: every type position an export shows.** The surface first read only the type names
+of parameters, return types, public members, interface bodies, type alias values, a variable's annotation and the
+type an `as` or `satisfies` of it names, and so missed positions tsc shows a file's users: a review found a false
+port violation for each of a type parameter's constraint (`export function f<T extends I>(x: T): T`), a method of an
+exported object literal, a public arrow-function field, an ambient `export declare function`, the type arguments of a
+call or `new` an exported const holds (`create<S>()`, `new Map<string, S>()`) and `export default {...} satisfies
+Cfg`. The surface is now read as tsc's declaration of the file would show it: every type name and every value name a
+declaration writes outside a body (a value's inferred type derives from the names it is built of, so `export const m
+= make()` leads to make's signature, and `typeof x` to x), but what it binds itself; type parameters' constraints and
+defaults, every member of a class but a private one (static, protected, abstract members and index signatures
+included, since a subclass in another file uses a protected one, where protected members were left out before),
+heritage clauses with their type arguments, conditional, mapped and indexed types, object and array literals, class
+expressions, exported default expressions, namespaces' exported members (every member of an ambient one) and
+augmentations (`declare global`, `declare module "m"`), each public and binding no name. A body is still never read,
+so a type tsc infers from one is not followed, nor is a decorator; an enum shows no type; `import("m").T` names
+another file. The reader's docstring lists each position, and a reader row pins each.
+
 ## 5. Data files
 
 ### 5.1 `xarch/architectures/presets/language/typescript.yaml`

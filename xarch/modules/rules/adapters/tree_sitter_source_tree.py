@@ -193,17 +193,30 @@ named with `#`; no name is private by a prefix. The pieces of a file are its fun
 each from its first line (its export and its decorators included) to its last, and the methods of its classes, each
 from its first decorator to the end of its last overload, in the order of their first line.
 
-The surface of a file (surface) holds each name a declaration of the top level binds (each name of a destructuring,
-`default` for one written with none), in the order of the text, with whether an export makes it public, by any form,
-whether it is a shape (an interface, or a type alias of an object type), since a type matches by its shape and the
-file's users use it without naming it, and the type names its surface writes, each of which leads to the declarations
-of the file that bind it. The surface of a declaration is the type names it writes but those a type parameter of it
-binds and a namespace's member (`ns.T`): a function's, an arrow's or a function expression's parameter types and
-return type, each overload's; a class's `extends` and `implements` names, and, of each member that is public, its
-type, its parameters' types and its return type (a constructor's parameters whatever they are written with); an
-interface's `extends` and whole body; a type alias's whole value; a variable's annotation, its value's signature when
-that is an arrow or a function expression, and the type an `as` or a `satisfies` of its value names. A body is never
-read. The reader says only what each declaration refers to; what the surface reaches, and which shape that makes
+The surface of a file (surface) holds each declaration of the top level that binds a name (each name of a
+destructuring, `default` for one written with none and for an exported default expression), in the order of the text,
+with whether an export makes it public, by any form, whether it is a shape (an interface, or a type alias of an object
+type), since a type matches by its shape and the file's users use it without naming it, and the names its surface
+refers to, each of which leads to the declarations of the file that bind it; an augmentation (`declare global {}`,
+`declare module "m" {}`) is a public one that binds no name. An ambient declaration (`declare function f(): void`) is
+read as what it declares, and a statement that declares nothing (an import, an export of names, an expression) is
+none. The surface of a declaration is what it shows its file's users, as tsc's declaration of it would: every type name
+it writes and every value name outside a body, since the type tsc infers for a value derives from the names it is
+built of, but what it binds itself (its name, a parameter's, a type parameter's, a mapped type's key) and the names its
+type parameters bind; of a member of a namespace (`ns.T`), the namespace. So it reads a function's, a method's, an
+arrow's and a function expression's type parameters (their constraints and defaults), parameter types, parameter
+defaults and return type, each overload's; a class's type parameters, its `extends` and `implements` with their type
+arguments, and every member that is not private (written `private`, or named with `#`): a static one, a protected one,
+which a subclass in another file uses, an abstract one, an index signature, a field's type and what it holds (an arrow's
+signature, a `new Map<K, V>()`'s type arguments); an interface's type parameters, `extends` and whole body; a type
+alias's type parameters and whole value (conditional and mapped types, `keyof`, indexed access, tuples, function and
+constructor types, `typeof x`, which names x); a variable's annotation and its value: an object or array literal, its
+methods' signatures, an `as` or a `satisfies`, a call's or a `new`'s type arguments and the callee it names, a class
+expression as a class; an exported default expression as a variable's value; a namespace's exported members, every
+member of an ambient one, and an augmentation's every member. An enum shows no type of the file. A body is never read:
+a function's, a method's, an arrow's expression, a class's static block, and so a return type or a value's type that
+tsc infers from one is not followed, nor is a decorator; an `import("m").T` names another file, which its own surface
+answers for. The reader says only what each declaration refers to; what the surface reaches, and which shape that makes
 used, the checks work out over it.
 
 A function is read from the declaration that holds its body, the last of its overloads (an interface's method
@@ -2099,114 +2112,108 @@ def _exported(root: Any, source: _Text) -> frozenset[str]:
     return frozenset(names)
 
 
-_SIGNED = _TOP_FUNCTIONS | _EXPRESSIONS | _METHODS
-"""The declarations whose surface is their signature: their parameters' types and their return type."""
+_DECLARES = _TOP_FUNCTIONS | _CLASSES_WRITTEN | {"type_alias_declaration", "enum_declaration"}
+"""The declarations of the top level the surface holds, beside a namespace, a variable statement and an exported
+default."""
+_BODIES = frozenset({"statement_block", "class_static_block", "decorator", "comment"})
+"""The nodes the surface never reads: a body, a class's static block, a decorator and a comment."""
+_BINDERS = frozenset({"name", "pattern", "parameter"})
+"""The fields whose child a declaration, a parameter, a type parameter or a mapped type binds, which is no reference
+(but in the nodes of _NAMING)."""
+_NAMED_BY = frozenset({"generic_type", "jsx_opening_element", "jsx_self_closing_element"})
+"""The nodes whose name is a reference: a generic type's (`Map<K, V>`) and an element's."""
+_REFERENCES = frozenset({"type_identifier", "identifier", "shorthand_property_identifier"})
+"""The names the surface refers to: a type's, and a value's outside a body, which its inferred type derives from."""
 
 
 def _surface_of(root: Any, source: _Text, exported: frozenset[str]) -> tuple[Surface, ...]:
-    """Each declaration of the top level as the types the file makes public reach it: each name it binds (each name
-    of a destructuring, `default` for one written with none), whether an export makes it public, by any form, whether
-    it is a shape (an interface, or a type alias of an object type), and the type names its surface writes (see
-    _surface)."""
+    """Each declaration of the top level as the types the file makes public reach it: each name it binds (each name of
+    a destructuring, `default` for one written with none, and for an exported default expression), whether an export
+    makes it public, by any form, whether it is a shape (an interface, or a type alias of an object type), and the
+    names its surface refers to (see _surface); an augmentation (`declare global`, `declare module "m"`) public, binding
+    no name. A statement that declares nothing (an import, an export of names, an expression) is none."""
     found: list[Surface] = []
     for group in _overloads(list(_top(root)), source):
-        outer, node = group[0]
-        if node.type in ("lexical_declaration", "variable_declaration"):
+        outer, first = group[0]
+        written = outer.type == "export_statement"
+        ambient = first.type == "ambient_declaration"
+        nodes = [_declaring(item[1]) for item in group]
+        node = nodes[0]
+        if node.type == "statement_block" or _namespace(node) and node.child_by_field_name("name").type == "string":
+            members = node.named_children if node.type == "statement_block" else [node]
+            found.append(Surface("", True, False, _surface(members, source, every=True)))
+        elif node.type in ("lexical_declaration", "variable_declaration"):
             for declarator in (child for child in node.named_children if child.type == "variable_declarator"):
                 refers = _surface([declarator], source)
-                found += [Surface(name, outer.type == "export_statement" or name in exported, False, refers)
+                found += [Surface(name, written or name in exported, False, refers)
                           for name in (_written(bound, source) for bound in _names(declarator.child_by_field_name("name")))]
-            continue
-        name = _declared_name(node, source)
-        shape = node.type == "interface_declaration" or (
-            node.type == "type_alias_declaration" and node.child_by_field_name("value") is not None
-            and node.child_by_field_name("value").type in ("object_type", "generic_type"))
-        found.append(Surface(name, outer.type == "export_statement" or name in exported, shape,
-                             _surface([item[1] for item in group], source)))
+        elif written and _child_is(outer, "value", first) and node.type not in _DECLARES and not _namespace(node):
+            found.append(Surface("default", True, False, _surface([node], source)))
+        elif node.type in _DECLARES or _namespace(node):
+            name, value = _declared_name(node, source), node.child_by_field_name("value")
+            shape = node.type == "interface_declaration" or (
+                node.type == "type_alias_declaration" and value is not None and value.type in ("object_type", "generic_type"))
+            found.append(Surface(name, written or name in exported, shape,
+                                 frozenset() if node.type == "enum_declaration" else _surface(nodes, source, ambient)))
     return tuple(found)
 
 
-def _surface(nodes: list[Any], source: _Text) -> frozenset[str]:
-    """The type names the surface of a declaration writes, each overload of it given, but those a type parameter of
-    it binds and a member of a namespace (`ns.T`): of a function, an arrow or a function expression, its parameters'
-    types and its return type; of a class, the names its `extends` and `implements` write, and of each member that is
-    public (not `private`, not `protected`, not named with `#`) its type, its parameters' types and its return type, a
-    constructor's parameters whatever they are written with; of an interface its `extends` and its whole body, of a
-    type alias its whole value; of a variable its annotation, its value's signature when that is an arrow or a function
-    expression, and the type its value is cast to or checked against (`as`, `satisfies`). A body is never read."""
+def _declaring(statement: Any) -> Any:
+    """What a statement declares: an ambient one's declaration (`declare function f(): void` its signature, `declare
+    global {}` its block), a namespace an expression statement writes, else the statement itself."""
+    if statement.type == "ambient_declaration":
+        return next(child for child in statement.named_children if child.type != "comment")
+    if statement.type == "expression_statement" and statement.named_children \
+            and _namespace(statement.named_children[0]):
+        return statement.named_children[0]
+    return statement
+
+
+def _surface(nodes: list[Any], source: _Text, every: bool = False) -> frozenset[str]:
+    """The names the surface of a declaration refers to, each overload of it given: every type name it writes and every
+    value name, outside a body (a function's, a method's, an arrow's expression, a class's static block), but what it,
+    a parameter of it, a type parameter or a mapped type binds, and those a type parameter of it binds; of a member of
+    a namespace (`ns.T`), the namespace. Of a class, of each member that is not private (written `private`, or named
+    with `#`); of a namespace, each member it exports, every member in an ambient one (every)."""
     bound = {_written(parameter.child_by_field_name("name"), source) for node in nodes for parameter in _nodes(node)
              if parameter.type == "type_parameter"}
-    return _type_names([part for node in nodes for part in _written_types(node, source)], source) - bound
-
-
-def _written_types(node: Any, source: _Text) -> list[Any]:
-    """The nodes of one declaration whose type names its surface holds (see _surface)."""
-    written: list[Any | None] = []
-    if node.type in _SIGNED:
-        written += [*(_typed(parameter) for parameter in _signature_parameters(node)), node.child_by_field_name("return_type")]
-    elif node.type in _CLASS_DECLARATIONS:
-        written += [child for child in node.named_children if child.type == "class_heritage"]
-        body = node.child_by_field_name("body")
-        for member in body.named_children if body is not None else []:
-            written += _member(member, source)
-    elif node.type == "interface_declaration":
-        written += [child for child in node.named_children if child.type in ("extends_type_clause", "interface_body")]
-    elif node.type == "type_alias_declaration":
-        written.append(node.child_by_field_name("value"))
-    elif node.type == "variable_declarator":
-        value = node.child_by_field_name("value")
-        written.append(node.child_by_field_name("type"))
-        if value is not None and value.type in _EXPRESSIONS:
-            written += _written_types(value, source)
-        elif value is not None and value.type in ("as_expression", "satisfies_expression"):
-            written.append(value.named_children[-1])
-    return [part for part in written if part is not None]
-
-
-def _member(member: Any, source: _Text) -> list[Any]:
-    """What the surface of a class holds of one member of its body: nothing for one that is not public, else its
-    type, or its parameters' types and its return type; every parameter of a constructor that is public."""
-    name = member.child_by_field_name("name")
-    hidden = name is not None and name.type == "private_property_identifier" or any(
-        child.type == "accessibility_modifier" and _written(child, source) in _HIDDEN for child in member.children)
-    if hidden:
-        return []
-    if member.type in _METHODS:
-        return [*(_typed(parameter) for parameter in _signature_parameters(member)), member.child_by_field_name("return_type")]
-    if member.type in ("public_field_definition", "index_signature"):
-        return [member.child_by_field_name("type")]
-    return []
-
-
-def _signature_parameters(node: Any) -> list[Any]:
-    """The parameters a signature declares."""
-    parameters = node.child_by_field_name("parameters")
-    return [child for child in parameters.named_children if child.type in _PARAMETERS] if parameters is not None else []
-
-
-def _typed(parameter: Any) -> Any | None:
-    """The type a parameter is annotated with, None for none."""
-    return parameter.child_by_field_name("type")
-
-
-def _type_names(nodes: list[Any], source: _Text) -> frozenset[str]:
-    """Every type name the nodes write, and every name a class's heritage writes, but the member of a namespace's
-    (`ns.T`)."""
     found: set[str] = set()
-    stack = list(nodes)
+    stack = [(node, every) for node in nodes]
     while stack:
-        node = stack.pop()
-        if node.type == "nested_type_identifier" or node.type == "statement_block":
+        node, every = stack.pop()
+        kind = node.type
+        if kind in _BODIES:
             continue
-        if node.type == "type_identifier" or node.type == "identifier" and _within_heritage(node):
+        if kind in _REFERENCES:
             found.add(_written(node, source))
-        stack.extend(node.named_children)
-    return frozenset(found)
+        elif kind == "nested_type_identifier":
+            stack.append((node.named_children[0], every))
+        elif _namespace(node):
+            body = node.child_by_field_name("body")
+            stack += [(_exported_member(statement, every), every) for statement in
+                      (body.named_children if body is not None else []) if _exported_member(statement, every) is not None]
+        elif kind == "class_body":
+            stack += [(member, every) for member in node.named_children if not _private(member, source)]
+        else:
+            stack += [(child, every) for at, child in enumerate(node.children) if child.is_named
+                      and not (node.field_name_for_child(at) in _BINDERS and kind not in _NAMED_BY)
+                      and not (kind == "arrow_function" and node.field_name_for_child(at) == "body")]
+    return frozenset(found) - bound
 
 
-def _within_heritage(node: Any) -> bool:
-    """Whether a name is the value an `extends` of a class names."""
-    return node.parent is not None and node.parent.type == "extends_clause"
+def _exported_member(statement: Any, every: bool) -> Any | None:
+    """What a statement of a namespace's body puts on its surface: what an export of it declares, or, in an ambient
+    namespace (every), what it declares; None for anything else."""
+    if statement.type == "export_statement":
+        return statement.child_by_field_name("declaration") or statement.child_by_field_name("value")
+    return _declaring(statement) if every and statement.type != "comment" else None
+
+
+def _private(member: Any, source: _Text) -> bool:
+    """Whether a member of a class's body is private: written `private`, or named with `#`."""
+    name = member.child_by_field_name("name")
+    return name is not None and name.type == "private_property_identifier" or any(
+        child.type == "accessibility_modifier" and _written(child, source) == "private" for child in member.children)
 
 
 def _renamed(root: Any, source: _Text) -> tuple[tuple[str, str], ...]:
