@@ -54,7 +54,9 @@ All notable changes to this project are written here. The format follows
   longer lists though no test names them; every `xarch check` names each in its enforcement section
   (`entry_points:`, and `entry_points` in the JSON document), `profile check` lists an entry the compared profile does
   not hold as looser, and an entry whose file defines no such public class or top-level function, or whose name
-  another file of the app names, is listed as `weak`. It needs `tests_only: true`, and a name may not be in it and in
+  another file of the app names, is listed as `weak`, as is one, here and in `known`, that the surface of what its
+  file exports that another file names reaches, which says so (where it said another file names it, or the app
+  calls it). It needs `tests_only: true`, and a name may not be in it and in
   `known` both. What `known` means is unchanged.
 - A key that reads a keyword argument (`title`, `body` or a row `id` by `keyword`, a mock spec by `keyword`) needs
   `call.keywords`, and is refused at that entry under a language whose reader does not supply it, such as TypeScript;

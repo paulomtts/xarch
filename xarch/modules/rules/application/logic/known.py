@@ -1,14 +1,15 @@
-"""The public names a profile accepts as only the tests' (guards.dead-code.known), and those it says something outside
-the app calls (guards.dead-code.entry_points), held against what the tests-only check lists
-(guards.dead-code.tests_only). An entry of either is `<file below the app>:<name>`. A name the check lists that an
-entry of known names is accepted when a test names it too, one an entry of entry_points names with no test: the
-enforcement section names it, and it is no longer listed. An entry is itself listed, weak, when its file defines no
-public class (an exception aside) or top-level function of its name, when the check does not list that name because
-another file of the app names it, and, for known, when no test names it either (in place of what the check lists of
-the name), so that the list cannot outlive what it accepts. A test names a name in its code: what it imports, and what
-its functions and top-level assignments mention (an annotation written as a string included); a name only a string
-of a test holds is not named. Like the check, which compares names by their spelling, an entry whose name another file
-spells is no longer one no other file names.
+"""The public names a profile accepts as only the tests' (guards.dead-code.known), and those it says something outside the
+app calls (guards.dead-code.entry_points), held against what the tests-only check lists (guards.dead-code.tests_only).
+An entry of either is `<file below the app>:<name>`. A name the check lists that an entry of known names is accepted
+when a test names it too, one an entry of entry_points names with no test: the enforcement section names it, and it is
+no longer listed. An entry is itself listed, weak, when its file defines no public class (an exception aside) or
+top-level function of its name, when the check does not list that name because another file of the app names it, or,
+under a language whose types match by their shape, because what its file exports that another file names reaches it by
+its type (each said so), and, for known, when no test names it either (in place of what the check lists of the name), so
+that the list cannot outlive what it accepts. A test names a name in its code: what it imports, and what its functions
+and top-level assignments mention (an annotation written as a string included); a name only a string of a test holds is
+not named. Like the check, which compares names by their spelling, an entry whose name another file spells is no longer
+one no other file names.
 """
 from __future__ import annotations
 
@@ -62,6 +63,12 @@ def _held(entries: Iterable[str], key: str, places: set[tuple[str, int]], facts:
             stale.append(Weak(RULE, read.file.name, line, f"{name} is listed by {key} as only the tests', but no test "
                                                           f"names it either ({key})",
                               f"make it private when its own file uses it, or delete it, and drop {entry} from {key}"))
+        elif not _named_elsewhere(read, name, facts):
+            listed = "called from outside the app" if tested is None else "only the tests'"
+            stale.append(Weak(RULE, read.file.name, line, f"{name} is listed by {key} as {listed}, but what its file "
+                                                          f"exports that another file of the app names reaches it by its "
+                                                          f"type ({key})",
+                              f"drop {entry} from {key}: the app uses it by its shape"))
         elif tested is None:
             stale.append(Weak(RULE, read.file.name, line, f"{name} is listed by {key} as called from outside the app, "
                                                           f"but another file of the app names it ({key})",
@@ -71,6 +78,13 @@ def _held(entries: Iterable[str], key: str, places: set[tuple[str, int]], facts:
                                                           f"file of the app names it ({key})",
                               f"drop {entry} from {key}: the app uses it"))
     return accepted, stale
+
+
+def _named_elsewhere(read: Read, name: str, facts: Facts) -> bool:
+    """Whether another file of the app, a package file aside, names the name, as the check reads what a file names;
+    when none does, the check did not list it because the surface of what its file exports reaches it."""
+    return any(name in fact.names for other in facts.files if not other.in_tests and not other.package
+               and other is not read for fact in other.facts.get("names-mentioned", ()))
 
 
 def _declared(read: Read, name: str) -> int | None:

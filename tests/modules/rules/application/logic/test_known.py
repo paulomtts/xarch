@@ -1,13 +1,15 @@
 """The public names a profile accepts as only the tests' (guards.dead-code.known), on hand-made source files: a name
 the tests-only check lists that an entry names is accepted and no longer listed, and an entry that no longer holds is
 listed itself."""
+from dataclasses import replace
+
 import pytest
 
 from tests.modules.rules.application.logic.checks import accepting
 from tests.modules.rules.builders import BRACE, in_tests, profile, source
 from xarch.kernel.source import Import
 from xarch.modules.rules.domain.outcomes import Accepting
-from xarch.modules.rules.domain.parsed import Class, Constant, Function
+from xarch.modules.rules.domain.parsed import Class, Constant, Function, Surface
 from xarch.modules.rules.domain.published import KnownName, Weak
 
 LOGIC = "modules/docs/application/logic/rule.py"
@@ -168,3 +170,29 @@ def test_known_and_entry_points_each_accept_their_own_names_side_by_side():
 def test_with_the_tests_only_check_off_no_entry_point_is_listed_or_accepted():
     assert accepting([DEFINED], profile(dead_code=True, tests_only_entry_points=(f"{LOGIC}:decide",)), "app") == \
         Accepting((), ())
+
+
+SHAPES = "modules/docs/application/logic/shapes.ts"
+"""A file of the app whose public Shape only the surface of its public make reaches, which another file names."""
+STRUCTURAL = replace(BRACE, structural=True)
+
+
+@pytest.mark.parametrize("key, entry, message, fix", [
+    pytest.param(KEY, "tests_only_known", f"Shape is listed by {KEY} as only the tests', but what its file exports "
+                 f"that another file of the app names reaches it by its type ({KEY})",
+                 f"drop {SHAPES}:Shape from {KEY}: the app uses it by its shape", id="known"),
+    pytest.param(ENTRY, "tests_only_entry_points", f"Shape is listed by {ENTRY} as called from outside the app, but "
+                 f"what its file exports that another file of the app names reaches it by its type ({ENTRY})",
+                 f"drop {SHAPES}:Shape from {ENTRY}: the app uses it by its shape", id="entry_points"),
+])
+def test_an_entry_the_check_does_not_list_because_the_surface_of_a_used_declaration_reaches_it_says_so(
+        key, entry, message, fix):
+    shapes = source(SHAPES, classes=(Class(3, "Shape", record=True),), functions=(Function(5, "make"),),
+                    surface=(Surface("Shape", True, True), Surface("make", True, False, frozenset({"Shape"}))),
+                    language=STRUCTURAL)
+    user = source("modules/docs/application/services/doc.ts", named=frozenset({"make"}), language=STRUCTURAL)
+    tested = in_tests("modules/docs/application/logic/test_shapes.ts",
+                      functions=(Function(3, "test_shape", named=frozenset({"Shape"})),))
+    checked = profile(dead_code=True, tests_only=True, language=STRUCTURAL, **{entry: (f"{SHAPES}:Shape",)})
+    assert accepting([shapes, user], checked, "app", [tested]) == Accepting(
+        (Weak("dead-code", f"app/{SHAPES}", 3, message, fix),), ())
