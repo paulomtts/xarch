@@ -8,6 +8,7 @@ import pytest
 from tests.modules.rules.builders import BRACE, PERCENT, PROFILE, imp, in_tests, profile, source
 from xarch.kernel.placement import Place
 from xarch.kernel.source import Import, Unparsable
+from xarch.modules.rules.application.logic import facts
 from xarch.modules.rules.application.logic.facts import KINDS, facts_of
 from xarch.modules.rules.domain.parsed import Call, Callback, Class, Comment, Function, Method, MethodCall, SoleCall, SourceFile, Use
 from xarch.modules.rules.domain.rule import EXISTING, MAY_NOT, MUST_BE_REACHED, MUST_REACH, Fact, Match, Rule
@@ -298,6 +299,17 @@ def test_a_file_names_a_declaration_it_imports_by_its_exported_name_through_a_ba
                   language=BRACE)
     files = facts_of([ids, *passing, user], [], replace(PROFILE, language=BRACE), "app").files
     assert files[-1].facts["names-mentioned"][0].names == frozenset({"one", "make"})
+
+
+def test_with_no_file_exporting_a_declaration_under_another_name_no_import_is_followed_for_the_names_mentioned(
+        monkeypatch):
+    def unread(*_):
+        raise AssertionError("an import was followed")
+
+    monkeypatch.setattr(facts, "_exported", unread)
+    user = source("modules/docs/domain/a.py", imp(1, "app.kernel.ids", "make"), named=frozenset({"make"}))
+    files = facts_of([source("kernel/ids.py", functions=(Function(1, "make"),)), user], [], PROFILE, "app").files
+    assert [f.facts["names-mentioned"][0].names for f in files] == [frozenset(), frozenset({"make"})]
 
 
 def near(path: str, *imports, **fields):

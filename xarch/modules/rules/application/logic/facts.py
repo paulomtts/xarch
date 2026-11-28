@@ -199,7 +199,8 @@ def _facts(kind: str, read: Read, profile: Profile, cache: Placements, defined: 
         case "file":
             return (Fact("file", 0, traits=_file(file, read, defined), lines=file.lines),)
         case "names-mentioned":
-            exported = frozenset() if read.in_tests else _exported(file, package, facts.known, defined, names_files)
+            exported = (frozenset() if read.in_tests or not defined.exported
+                        else _exported(file, package, facts.known, defined, names_files))
             return (Fact("names-mentioned", 0, names=file.named | exported),)
         case "comment":
             return tuple(Fact("comment", c.line, name=c.marker or None, traits=_DOC if c.doc else frozenset(),
