@@ -353,8 +353,7 @@ accepts some text the compiler refuses, and says where an error is, not what is 
 used only as a type but not marked `type` is read as made when the code runs), `callback` (a parameter typed by a
 callable alias or interface is not marked callable) and `function.asserts` (only `node:assert` is read as asserting).
 It does not supply `call.keywords`, `function.tables.decorator` or `function.tables.call`, so a key that needs one is
-refused under TypeScript. Python's reader
-supplies every fact exactly but `function.tables.call`, `test.call` and `call.type_arguments`, so a framework that
+refused under TypeScript. Python's reader supplies every fact exactly but `function.tables.call`, `test.call` and `call.type_arguments`, so a framework that
 writes a `call` form under Python is refused at that entry (`testing.tables.0.call`, `testing.declared.0.call`), and so
 is a mock spec by a type argument (`testing.mocks.specs.0.type_argument`). A key that reads a keyword argument (a
 `title`, `body` or row `id` written `{keyword: <name>}`, a mock spec `{keyword: <name>}`) needs `call.keywords`, which

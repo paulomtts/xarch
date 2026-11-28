@@ -744,9 +744,12 @@ written down which.
   names the extra):
 
   ```
-  xarch: the profile's language, typescript, needs its reader, which is not installed: install xarch with the extra,
-  `uv tool install 'xarch[typescript]'` or `pip install 'xarch[typescript]'`
+  error: the profile's language, typescript, needs its reader, which is not installed: install xarch with the extra, `uv tool install 'xarch[typescript] @ git+https://github.com/paulomtts/xarch'` or `pip install 'xarch[typescript] @ git+https://github.com/paulomtts/xarch'`
   ```
+
+  *Corrected during implementation:* every refusal prints as `error: {why}` (`cli/reports/refusal_report.py`), not
+  `xarch: ...`, and the hint the adapter gives names the repository (`@ git+https://github.com/paulomtts/xarch`),
+  since the package is installed from it. This is the text an installed wheel prints (exit code 2).
 
   The exit code is the one `CheckRefused` gives. `xarch profile check` on a TypeScript profile with examples raises
   the same error, through `ExampleReader`. Profiles that are only listed or explained never build the parser.
