@@ -87,8 +87,7 @@ class PublishingService:
 
     def examples(self, profile: str) -> ExamplesRead:
         """The files placement is held to, each with its part, imports and comments."""
-        clean, flagged = self._architectures.placed(profile)
-        language = self._architectures.load(profile).language.name
+        clean, flagged, language = self._architectures.placed(profile)
         return ExamplesRead(*(tuple(ExampleFile(path, part, text, self._architectures.imports(text, language),
                                                 self._architectures.comments(text, language))
                                     for path, part, text in files) for files in (clean, flagged)))

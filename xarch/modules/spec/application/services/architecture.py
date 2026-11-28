@@ -48,16 +48,17 @@ class ArchitectureService:
         source, architecture = self._load(location)
         return tuple(example_problems(architecture, self._reads(architecture, self._example_texts(source, architecture))))
 
-    def placed(self, location: str | Path) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]]]:
+    def placed(self, location: str | Path) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]], str]:
         """The files placement is held to, each its path below the app, the part it lies in and its code: the clean
-        ones (the docs' examples lying in a part, then `evals.placement.examples.clean`) and the flagged ones; raises
-        InvalidArchitecture if the file cannot be loaded or an example read."""
+        ones (the docs' examples lying in a part, then `evals.placement.examples.clean`) and the flagged ones, with the
+        name of the language the profile names, so that the profile is loaded once; raises InvalidArchitecture if the
+        file cannot be loaded or an example read."""
         source, architecture = self._load(location)
         texts = self._example_texts(source, architecture)
         docs = [(name, example.part, texts[name]) for name, example in architecture.examples.items() if example.part]
         flagged, clean = architecture.placed
         return (docs + [(path, self._part(architecture, path), code) for path, code in clean],
-                [(path, self._part(architecture, path), code) for path, code in flagged])
+                [(path, self._part(architecture, path), code) for path, code in flagged], architecture.language.name)
 
     def imports(self, text: str, language: str) -> tuple[Import, ...]:
         """The imports of a text, as the reader of the language the profile names reads them; none when it does not
