@@ -364,3 +364,27 @@ def test_check_refuses_a_profile_whose_based_on_file_does_not_load(tmp_path):
     assert result.exit_code == 2
     assert "arch/mine.yaml: based_on: gone.yaml does not load: " in result.output
     assert "arch/gone.yaml: cannot read the file" in result.output
+
+
+PORTS = "app/modules/docs/application/ports"
+
+
+def test_fakes_only_asks_a_fake_of_the_read_ports_it_names_reports_a_stale_entry_and_is_named_as_looser(tmp_path):
+    shutil.copytree(BUNDLED, tmp_path / "arch")
+    text = (BUNDLED / "web.yaml").read_text()
+    written = "fakes:\n  folder: fakes\n  for: [ports]\n  prefix: Fake\n"
+    assert written in text
+    only = "  only: [modules/docs/application/ports/clock.py:Clock, modules/docs/application/ports/gone.py:Gone]\n"
+    (tmp_path / "arch/mine.yaml").write_text(text.replace("\nname: web\n", "\nname: mine\nbased_on: web\n", 1)
+                                             .replace(written, written + only))
+    (tmp_path / PORTS / "repo.py").write_text("from typing import Protocol\n\n\nclass Repo(Protocol):\n"
+                                              "    def get(self, id: int) -> str: ...\n")
+    (tmp_path / PORTS / "clock.py").write_text("from typing import Protocol\n\n\nclass Clock(Protocol):\n"
+                                               "    def now(self) -> float: ...\n")
+    lines = check("--profile", "arch/mine.yaml").stdout.splitlines()
+    stand_ins = [line for line in lines if line.endswith("(stand-ins)")]
+    assert stand_ins == [
+        f"{PORTS}/clock.py:4: Clock is a read port with no fake (stand-ins)",
+        f"{PORTS}/gone.py: fakes.only lists modules/docs/application/ports/gone.py:Gone, but "
+        "modules/docs/application/ports/gone.py is no file of the app (stand-ins)"]
+    assert "    fakes.only:  only the read ports fakes.only names need a fake (fakes.only)" in lines

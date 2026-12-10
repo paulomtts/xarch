@@ -54,9 +54,10 @@ key_catalogue); the shape:
                                `imports.types_only` the parts (`parts.<part>`) its tests may import only as types;
                                `uses: {apply_never: true}` holds its tests to the `uses.never` list of the part they
                                mirror; `docs` holds what only fills the generated docs
-    fakes: {folder, for, prefix, tiers}        the folder of the test fakes below the tests folder, the parts they
-                               stand in for, how a fake's name starts, and the tiers that may import them besides
-                               those testing a part they stand in for
+    fakes: {folder, for, prefix, tiers, only}  the folder of the test fakes below the tests folder, the parts they
+                               stand in for, how a fake's name starts, the tiers that may import them besides
+                               those testing a part they stand in for, and the read ports that alone need a fake
+                               (`<file below the app>:<port>`; left out, every read port needs one)
     guards: {<guard>: {...}}                   the pre-built checks in use; left out means off
     excluded: {<folder>: <reason>}             folders below the app that are not its source
     hints: {<rule id>: <text>}                 your own advice for a rule, shown after its built-in fix
@@ -775,9 +776,9 @@ def _fakes(value: Any, parts: dict[str, Part], declared: set[str], problems: lis
            language: Language, words: Collection[str], tiers: Collection[str] = ()) -> Fakes | None:
     where = "fakes"
     if not isinstance(value, Mapping):
-        problems.append(f"{where}: must be a mapping {{folder, for}} and optionally prefix and tiers: the folder of the "
-                        "fakes below the tests folder, the parts they stand in for, how a fake's name starts, and the "
-                        "tiers that may import them besides")
+        problems.append(f"{where}: must be a mapping {{folder, for}} and optionally prefix, tiers and only: the folder "
+                        "of the fakes below the tests folder, the parts they stand in for, how a fake's name starts, "
+                        "the tiers that may import them besides, and the read ports that alone need one")
         return None
     count = len(problems)
     problems += ck.unknown_keys(value, names_of(FAKES), where, FAKES)
@@ -798,9 +799,33 @@ def _fakes(value: Any, parts: dict[str, Part], declared: set[str], problems: lis
                         "`..`, no empty step and no `*`")
     names = ck.part_names(value["for"], declared, f"{where}.for", problems, words=words) if "for" in value else []
     opened = _fakes_tiers(value["tiers"], tiers, problems) if "tiers" in value else ()
+    only = _fakes_only(value["only"], problems, language) if "only" in value else None
     if len(problems) != count:
         return None
-    return Fakes(steps, tuple(n for n in names if n in parts), prefix, opened, prefixes)
+    return Fakes(steps, tuple(n for n in names if n in parts), prefix, opened, prefixes, only)
+
+
+def _fakes_only(value: Any, problems: list[str], language: Language) -> tuple[str, ...]:
+    """The read ports `fakes.only` says alone need a fake, each `<file below the app>:<port>`, in the order written;
+    a value that is no list, an entry not so written and one listed twice are refused. An empty list is a list: no
+    read port needs a fake."""
+    where = "fakes.only"
+    example = f"core/clock{language.checked.extension}:Clock"
+    if not isinstance(value, list):
+        problems.append(f"{where}: must be a list of <file below the app>:<port>, such as [{example}]: the read ports "
+                        "that alone need a fake")
+        return ()
+    found: list[str] = []
+    for item in value:
+        file, _, name = item.rpartition(":") if isinstance(item, str) else ("", "", "")
+        if not file or file.startswith("/") or any(step in ("", ".", "..") for step in file.split("/")) \
+                or stem(file.rsplit("/", 1)[-1], language.checked.marks) is None or not is_name(name, language.names):
+            problems.append(f"{where}: {item!r} is not <file below the app>:<port>, such as {example}")
+        elif item in found:
+            problems.append(f"{where}: {item!r} is listed twice")
+        else:
+            found.append(item)
+    return tuple(found)
 
 
 def _fakes_tiers(value: Any, tiers: Collection[str], problems: list[str]) -> tuple[str, ...]:

@@ -251,6 +251,7 @@ def test_every_key_a_profile_is_looser_under_has_a_sentence_of_its_own():
         (near(True), near(None)),
         (sharing("support"), sharing()),
         (faking("unit"), faking()),
+        (only("store/clock.py:Clock"), faking()),
         (parsed(given(layered(), "api", optional=True)), parsed(layered())),
         (accepting(ENTRY), parsed(layered())),
         (checking(AcceptedFinding(("src", "x.py"), (), "w")), parsed(layered())),
@@ -1016,3 +1017,34 @@ def test_a_yes_line_other_than_the_compared_profile_s_is_looser_whether_changed_
                  "an entry of a litmus list answers yes at 0.50, not at 0.70 as in the profile it is compared with "
                  "(evals.placement.yes_line)"),)
     assert loosened(changed, changed) == ()
+
+
+def only(*entries: str) -> Architecture:
+    """covered(), its fakes standing in for store, `fakes.only` naming the entries given."""
+    return parsed(covered(fakes={"folder": "fakes", "for": ["store"], "only": list(entries)}))
+
+
+def test_fakes_only_written_where_the_compared_profile_leaves_it_out_is_looser():
+    assert loosened(only("store/clock.py:Clock"), faking()) == (
+        Loosened("fakes.only", "", "", "only the read ports fakes.only names need a fake (fakes.only)"),)
+    assert loosened(only(), parsed(covered())) == (
+        Loosened("fakes.only", "", "", "only the read ports fakes.only names need a fake (fakes.only)"),)
+
+
+def test_each_read_port_the_compared_profile_names_in_fakes_only_that_the_custom_one_does_not_is_looser():
+    assert loosened(only("store/clock.py:Clock"), only("store/clock.py:Clock", "store/repo.py:Repo")) == (
+        Loosened("fakes.only", "", "store/repo.py:Repo",
+                 "the read port store/repo.py:Repo no longer needs a fake (fakes.only)"),)
+
+
+@pytest.mark.parametrize("custom, base", [
+    pytest.param(("store/clock.py:Clock",), ("store/clock.py:Clock",), id="both name the same read port"),
+    pytest.param(("store/clock.py:Clock", "store/repo.py:Repo"), ("store/clock.py:Clock",),
+                 id="the custom profile names one more"),
+])
+def test_fakes_only_is_not_looser_when_it_asks_a_fake_of_every_port_the_compared_profile_does(custom, base):
+    assert loosened(only(*custom), only(*base)) == ()
+
+
+def test_fakes_only_dropped_is_not_looser_every_read_port_then_needs_a_fake():
+    assert loosened(faking(), only("store/clock.py:Clock")) == ()

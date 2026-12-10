@@ -275,6 +275,19 @@ def test_the_stand_ins_line_names_a_fake_by_each_prefix_the_fakes_list():
     assert "every read port `<Port>` has a fake `InMemory<Port>` or `Fake<Port>` in `tests/fakes/`" in line
 
 
+@pytest.mark.parametrize("only, said", [
+    pytest.param(["store/clock.py:Clock", "store/process.py:Process"],
+                 "the read ports `fakes.only` names (`store/clock.py:Clock` and `store/process.py:Process`) have a fake "
+                 "`Fake<Port>` in `tests/fakes/`, and no other read port needs one; ",
+                 id="the read ports fakes.only names"),
+    pytest.param([], "no read port needs a fake (`fakes.only` names none); ", id="an empty fakes.only"),
+])
+def test_the_stand_ins_line_names_the_read_ports_fakes_only_names(only, said):
+    document = covered(guards={"stand-ins": {}}, fakes=FAKES | {"only": only})
+    line = fill("{{guards}}", parsed(document), "layered.md", file_types=FILE_TYPES).splitlines()[-1]
+    assert said in line and "every read port" not in line
+
+
 def test_the_scenario_coverage_line_of_a_framework_with_no_table_form_says_each_result_is_its_own_test():
     guard = {key: value for key, value in SCENARIOS.items() if key != "columns"}
     assert guard_lines(testing={"tables": []}, guards={"scenario-coverage": guard})[0] == (

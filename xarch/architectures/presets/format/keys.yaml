@@ -284,7 +284,7 @@ keys:
         no-comments: {}
         no-duplicates: {min_statements: 6}
   structure:
-    meaning: what the layout accepts one by one
+    meaning: "what the layout accepts one by one: accepted"
     accepts: a map {accepted}
     example: |
       <<part>>
@@ -1387,6 +1387,23 @@ keys:
         folder: fakes
         for: [documents]
         tiers: [unit]
+  fakes.only:
+    meaning: the read ports that alone need a fake
+    accepts: >-
+      "[<file below the app>:<port>, ...]" (default: every read port needs a fake): with it, `stand-ins` asks a fake of
+      a read port exactly when an entry names it (the edges of the app, such as a clock or a process), and none of
+      another, whose tests then run the real code; a fake of a port it does not name is not refused, and a mock of a
+      read port is refused whether it is named or not. `xarch profile check` refuses an entry not so written and one
+      listed twice; `xarch check` reports, as a `stand-ins` violation, an entry whose file is no file of the app, whose
+      file defines no %interface% of that name in a part `fakes.for` names, or whose %interface% is fire-only or has no
+      methods
+    example: |
+      <<two>>
+      fakes:
+        folder: fakes
+        for: [core]
+        prefix: Fake
+        only: [core/clock%extension%:Clock]
   guards.scenario-coverage:
     meaning: every result of a use case has a row
     accepts: >-
@@ -1410,8 +1427,8 @@ keys:
     meaning: a %interface% is faked, or mocked with a spec
     accepts: >-
       {}: every %interface% in a part `fakes` stands in for is fire-only (every method returns %nothing%) or read (any one
-      returns a value), each method annotated; every read port has a fake <prefix><Port> in `fakes.folder`; and a test
-      of a tier that may import the fakes gives every mock (`testing.mocks`) a spec, never a read port's; silent where
+      returns a value), each method annotated; every read port has a fake <prefix><Port> in `fakes.folder` (with
+      `fakes.only`, every read port it names); and a test of a tier that may import the fakes gives every mock (`testing.mocks`) a spec, never a read port's; silent where
       it cannot read the code: `*args`, a spec that is a variable, a re-exported port, mocks made by `patch`
     example: |
       <<testing>>

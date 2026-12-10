@@ -667,14 +667,48 @@ def test_bad_fakes_tiers_are_refused(tiers, expected):
     assert problems(covered(fakes={"folder": "fakes", "for": ["store"], "tiers": tiers})) == expected
 
 
+def test_fakes_name_the_read_ports_that_alone_need_a_fake():
+    listed = ["store/clock.py:Clock", "store/ports/process.py:Process"]
+    assert parsed(covered(fakes={"folder": "fakes", "for": ["store"], "only": listed})).fakes == (
+        Fakes(("fakes",), ("store",), only=("store/clock.py:Clock", "store/ports/process.py:Process")))
+    assert parsed(covered(fakes={"folder": "fakes", "for": ["store"], "only": []})).fakes.only == ()
+    assert parsed(covered(fakes={"folder": "fakes", "for": ["store"]})).fakes.only is None
+
+
+FAKES_ONLY = ("layered.yaml: fakes.only: must be a list of <file below the app>:<port>, such as [core/clock.py:Clock]: "
+              "the read ports that alone need a fake")
+
+
+def not_a_port(entry: object) -> str:
+    return f"layered.yaml: fakes.only: {entry!r} is not <file below the app>:<port>, such as core/clock.py:Clock"
+
+
+@pytest.mark.parametrize("only, expected", [
+    pytest.param("store/clock.py:Clock", [FAKES_ONLY], id="an entry, not a list"),
+    pytest.param({"store/clock.py": "Clock"}, [FAKES_ONLY], id="a mapping"),
+    pytest.param(["Clock"], [not_a_port("Clock")], id="a port with no file"),
+    pytest.param(["store/clock.py"], [not_a_port("store/clock.py")], id="a file with no port"),
+    pytest.param(["store/clock.py:"], [not_a_port("store/clock.py:")], id="an empty port name"),
+    pytest.param(["store/clock.py:not a name"], [not_a_port("store/clock.py:not a name")], id="a port that is no name"),
+    pytest.param(["store/clock.txt:Clock"], [not_a_port("store/clock.txt:Clock")], id="a file of another language"),
+    pytest.param(["/store/clock.py:Clock"], [not_a_port("/store/clock.py:Clock")], id="an absolute path"),
+    pytest.param(["../store/clock.py:Clock"], [not_a_port("../store/clock.py:Clock")], id="a path out of the app"),
+    pytest.param([3], [not_a_port(3)], id="an entry that is no text"),
+    pytest.param(["store/clock.py:Clock", "store/clock.py:Clock"],
+                 ["layered.yaml: fakes.only: 'store/clock.py:Clock' is listed twice"], id="an entry listed twice"),
+])
+def test_bad_fakes_only_is_refused(only, expected):
+    assert problems(covered(fakes={"folder": "fakes", "for": ["store"], "only": only})) == expected
+
+
 @pytest.mark.parametrize("fakes, expected", [
-    pytest.param(3, "layered.yaml: fakes: must be a mapping {folder, for} and optionally prefix and tiers: the folder "
-                    "of the fakes below the tests folder, the parts they stand in for, how a fake's name starts, and "
-                    "the tiers that may import them besides"),
+    pytest.param(3, "layered.yaml: fakes: must be a mapping {folder, for} and optionally prefix, tiers and only: the "
+                    "folder of the fakes below the tests folder, the parts they stand in for, how a fake's name starts, "
+                    "the tiers that may import them besides, and the read ports that alone need one"),
     pytest.param({"for": ["store"]}, "layered.yaml: fakes: missing `folder`"),
     pytest.param({"folder": "fakes"}, "layered.yaml: fakes: missing `for`"),
     pytest.param({"folder": "fakes", "for": ["store"], "colour": 1},
-                 "layered.yaml: fakes: unknown key 'colour': use folder, for, prefix, tiers"),
+                 "layered.yaml: fakes: unknown key 'colour': use folder, for, only, prefix, tiers"),
     pytest.param({"folder": "../fakes", "for": ["store"]},
                  "layered.yaml: fakes.folder: must be a folder below the tests folder, such as fakes: relative, with "
                  "no `..`, no empty step and no `*`"),

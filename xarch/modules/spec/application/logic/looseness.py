@@ -47,7 +47,9 @@ never for an exception): `names` dropped, or a pattern added that no bundled pat
 `immutable` dropped, `built_by` dropped or a part added to it; a part's `shared` dropped or lowered; a tier's
 `imports.must` dropped, or a part added to it; a tier no longer `plain_tables`; `testing.beside` set where the bundled
 profile leaves it out; an entry of `testing.shared` the bundled profile does not share; a tier `fakes.tiers` lists
-that the bundled profile's does not; an entry of a check's `accepted` (a file, and the variables it names) that the
+that the bundled profile's does not; `fakes.only` written where the bundled profile leaves it out (every read port
+needs a fake there), or an entry of the bundled profile's `fakes.only` the custom one does not name; an entry of a
+check's `accepted` (a file, and the variables it names) that the
 bundled profile's check of the same id does not hold; an entry of `structure.accepted` (a path) the bundled profile
 does not hold; an entry of a tier's `accepted` (a file, and what it imports) the bundled tier does not hold; an entry
 of a counterpart's `accepted` (a path) the bundled profile's counterpart of the same id does not hold; an entry of
@@ -89,7 +91,7 @@ HELD = ("holds.classes.names", "holds.classes.immutable", "holds.classes.built_b
 LOOSER = ("imports.may", "imports.may.types_only", "imports.libraries", "uses.never", "imports.must", "untested",
           "optional", "imports.accepted", LITMUS, "holds", *HELD, "shared", "imports.types_only", "imports.also", "uses.apply_never",
           "tiers.imports.must", "plain_tables", "testing.skips", "testing.beside", "testing.shared", "fakes.tiers",
-          "files.pinned", "reserved", "known", "entry_points", "checks.accepted", "structure.accepted", "tiers.accepted",
+          "fakes.only", "files.pinned", "reserved", "known", "entry_points", "checks.accepted", "structure.accepted", "tiers.accepted",
           "counterparts", "counterparts.accepted",
           "cycles.accepted", "cycles.left_out", "translated", "review.never", "review.mask", "evals.placement.lines",
           "evals.placement.yes_line")
@@ -358,6 +360,11 @@ def _looser(custom: Architecture, base: Architecture) -> list[Looser]:
     if custom.fakes is not None:
         opened = base.fakes.tiers if base.fakes is not None else ()
         found += [("fakes.tiers", tier, "") for tier in custom.fakes.tiers if tier not in opened]
+        listed = base.fakes.only if base.fakes is not None else None
+        if custom.fakes.only is not None and listed is None:
+            found.append(("fakes.only", "", ""))
+        elif custom.fakes.only is not None and listed is not None:
+            found += [("fakes.only", "", entry) for entry in listed if entry not in custom.fakes.only]
     files = {file.path: file for file in custom.files}
     found += [("files.pinned", "", "/".join(file.path)) for file in base.files
               if file.pinned and file.path in files and not files[file.path].pinned]
@@ -648,6 +655,10 @@ def _sentence(key: str, part: str, what: str = "") -> str:
             return f"a test of any tier may also import the test code in {what} (testing.shared)"
         case "fakes.tiers":
             return f"the {part} tests may also import the fakes (fakes.tiers)"
+        case "fakes.only" if not what:
+            return "only the read ports fakes.only names need a fake (fakes.only)"
+        case "fakes.only":
+            return f"the read port {what} no longer needs a fake (fakes.only)"
         case "files.pinned":
             return f"{what} is no longer pinned (files.{what}.pinned)"
         case "tiers.accepted":
