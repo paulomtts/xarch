@@ -443,3 +443,93 @@ def test_a_fake_of_any_prefix_short_of_its_port_is_weak():
     short = in_tests("fakes/repo.py", classes=(Class(1, "FakeRepo", (), (Method(2, "get", None),)),))
     assert [item.message for item in weak([PORTS], [short], TWO)] == [
         f"FakeRepo does not define save, which Repo declares (app/{PORT_FILE})"]
+
+
+STORE = Class(3, "Store", (PROTOCOL,), (Method(4, "get", "int"),), interface=True)
+CLOCK_FILE = "modules/docs/application/ports/clock.py"
+CLOCK = Class(3, "Clock", (PROTOCOL,), (Method(4, "now", "float"),), interface=True)
+EDGES = [ported(STORE), ported(CLOCK, path=CLOCK_FILE)]
+
+
+def only(*entries: str):
+    """PROFILE, `fakes.only` naming the entries given."""
+    return profile(fakes=replace(PROFILE.fakes, only=entries))
+
+
+@pytest.mark.parametrize("checked, expected", [
+    pytest.param(PROFILE, [f"app/{PORT_FILE}:3: Store is a read port with no fake (stand-ins)",
+                           f"app/{CLOCK_FILE}:3: Clock is a read port with no fake (stand-ins)"],
+                 id="without fakes.only every read port needs a fake"),
+    pytest.param(only(f"{CLOCK_FILE}:Clock"), [f"app/{CLOCK_FILE}:3: Clock is a read port with no fake (stand-ins)"],
+                 id="a read port fakes.only names needs a fake, one it does not name needs none"),
+    pytest.param(only(f"{CLOCK_FILE}:Clock", f"{PORT_FILE}:Store"),
+                 [f"app/{PORT_FILE}:3: Store is a read port with no fake (stand-ins)",
+                  f"app/{CLOCK_FILE}:3: Clock is a read port with no fake (stand-ins)"],
+                 id="each read port it names needs a fake"),
+    pytest.param(only(), [], id="an empty list: no read port needs a fake"),
+])
+def test_fakes_only_names_the_read_ports_that_alone_need_a_fake(checked, expected):
+    assert problems(EDGES, [], checked) == expected
+
+
+def test_a_read_port_fakes_only_names_is_served_by_its_fake_and_a_fake_of_a_port_it_does_not_name_is_not_refused():
+    clock = in_tests("fakes/clock.py", classes=(Class(1, "FakeClock", (), (Method(2, "now", None),)),))
+    store = in_tests("fakes/store.py", classes=(Class(1, "FakeStore", (), (Method(2, "get", None),)),))
+    assert problems(EDGES, [clock, store], only(f"{CLOCK_FILE}:Clock")) == []
+
+
+@pytest.mark.parametrize("entry, expected", [
+    pytest.param("modules/docs/application/ports/gone.py:Gone",
+                 [("app/modules/docs/application/ports/gone.py: fakes.only lists "
+                   "modules/docs/application/ports/gone.py:Gone, but modules/docs/application/ports/gone.py is no "
+                   "file of the app (stand-ins)",
+                   "drop modules/docs/application/ports/gone.py:Gone from fakes.only, or name the file as it is now")],
+                 id="an entry whose file is no file of the app"),
+    pytest.param(f"app/{CLOCK_FILE}:Clock",
+                 [(f"app/app/{CLOCK_FILE}: fakes.only lists app/{CLOCK_FILE}:Clock, but app/{CLOCK_FILE} is no file "
+                   "of the app (stand-ins)", f"write the path relative to the app: {CLOCK_FILE}, not app/{CLOCK_FILE}")],
+                 id="an entry that writes the app folder's name is told to write its path below the app"),
+    pytest.param(f"{CLOCK_FILE}:Timer",
+                 [(f"app/{CLOCK_FILE}: fakes.only lists {CLOCK_FILE}:Timer, but {CLOCK_FILE} defines no port Timer "
+                   "in a part the fakes stand in for (stand-ins)",
+                   f"drop {CLOCK_FILE}:Timer from fakes.only, or name the port as it is now")],
+                 id="an entry whose file defines no port of its name"),
+    pytest.param(f"{PORT_FILE}:Notifier",
+                 [(f"app/{PORT_FILE}:8: fakes.only lists Notifier, fire-only, not a read port (stand-ins)",
+                   f"drop {PORT_FILE}:Notifier from fakes.only: only a read port needs a fake")],
+                 id="an entry that names a fire-only port"),
+    pytest.param(f"{PORT_FILE}:Empty",
+                 [(f"app/{PORT_FILE}:11: fakes.only lists Empty, a port with no methods, not a read port (stand-ins)",
+                   f"drop {PORT_FILE}:Empty from fakes.only: only a read port needs a fake")],
+                 id="an entry that names a port with no methods"),
+    pytest.param(f"{PORT_FILE}:Bare",
+                 [], id="an entry that names a port of a method with no return annotation, reported already, is not"),
+    pytest.param("modules/docs/domain/clock.py:Clock",
+                 [("app/modules/docs/domain/clock.py: fakes.only lists modules/docs/domain/clock.py:Clock, but "
+                   "modules/docs/domain/clock.py defines no port Clock in a part the fakes stand in for (stand-ins)",
+                   "drop modules/docs/domain/clock.py:Clock from fakes.only, or name the port as it is now")],
+                 id="an entry whose interface lies outside the parts the fakes stand in for"),
+])
+def test_an_entry_of_fakes_only_that_names_no_read_port_is_reported(entry, expected):
+    empty = Class(11, "Empty", (PROTOCOL,), (), interface=True)
+    bare = Class(12, "Bare", (PROTOCOL,), (Method(13, "get", None),), interface=True)
+    app = [*EDGES, ported(FIRE, empty, bare), ported(CLOCK, path="modules/docs/domain/clock.py")]
+    clock = in_tests("fakes/clock.py", classes=(Class(1, "FakeClock", (), (Method(2, "now", None),)),))
+    found = violations(app, [clock], only(f"{CLOCK_FILE}:Clock", entry), "app", "tests")
+    assert [(str(v), v.fix) for v in found if "fakes.only" in v.message] == expected
+
+
+def test_an_entry_of_fakes_only_that_names_no_read_port_is_reported_without_a_tests_root_too():
+    assert problems(EDGES, [], only(f"{CLOCK_FILE}:Clock", f"{CLOCK_FILE}:Timer"), has_tests=False) == [
+        f"app/{CLOCK_FILE}: fakes.only lists {CLOCK_FILE}:Timer, but {CLOCK_FILE} defines no port Timer in a part the "
+        "fakes stand in for (stand-ins)"]
+
+
+@pytest.mark.parametrize("checked", [
+    pytest.param(only(f"{PORT_FILE}:Repo"), id="named by fakes.only"),
+    pytest.param(only(), id="not named by fakes.only"),
+])
+def test_a_mock_of_a_read_port_is_reported_whether_fakes_only_names_it_or_not(checked):
+    test = in_tests(INTEGRATION_TEST, calls=(Call(5, MOCK, keywords=(("spec", REPO),)),))
+    assert problems([PORTS], [FAKE, test], checked) == [
+        f"tests/{INTEGRATION_TEST}:5: Mock(spec=Repo) stands in for Repo, a read port (stand-ins)"]

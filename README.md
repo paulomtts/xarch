@@ -128,7 +128,7 @@ parts*:   {<folder>/ | <file>: {<folder>/ | <file>, name, role*, litmus: <text> 
 never:    {<list>: [<dotted name> | .<method>() | <list>, ...]}  layers: {<chain>: [<part>, ...] | {parts*, types_only}}
 tiers:    {<tier>: {proves, litmus: <text> | [...], uses: {apply_never}, plain_tables, folder, imports: {may, also, must, types_only},
                     accepted: [{file*, import, why*}, ...], docs}}
-fakes:    {folder*, for*, prefix | [prefix, ...], tiers}     structure: {accepted: [{path*, why*}, ...]}
+fakes:    {folder*, for*, prefix | [prefix, ...], tiers, only} structure: {accepted: [{path*, why*}, ...]}
 cycles:   {accepted: [{group*, why*}, ...], left_out: [{path*, why*}, ...]}
 guards:   {scenario-coverage, no-comments, stand-ins, closed-tree, no-duplicates, no-twins, dead-code,
            pass-through, no-callbacks, private-imports}
@@ -341,6 +341,14 @@ A test may import the fakes (`fakes.folder`) when its tier's subject holds a par
 [<tier>, ...]` (default none) lets the tests of the tiers it lists import them too, a tier with no such part, such as
 one placed by its `folder`, and `stand-ins` then holds their mocks as well. A tier the profile does not have is
 refused; nothing else opens the fakes to a tier (its `imports.may` never does).
+`stand-ins` asks a fake of every read port; `fakes.only: [<file below the app>:<port>, ...]` (default: every read
+port) asks one exactly of the read ports it names, such as the edges a project fakes (`ports/clock.py:Clock`), so the
+tests of the others run the real code. A fake of a port it does not name is not refused, and a mock of a read port is
+a violation whether it is named or not. `xarch profile check` refuses an entry not written `<file below the
+app>:<port>` and one listed twice; `xarch check` reports as a `stand-ins` violation an entry whose file is no file of
+the app, whose file defines no port of that name in a part `fakes.for` names, or whose port is fire-only or has no
+methods, so the list cannot outlive the ports it names. A custom profile that writes it where the profile it is
+compared with does not is listed as looser (`fakes.only`).
 A tier's `folder` holds the tests below it that mirror no part (`tiers: {unit: {folder: unit, imports: {may:
 [...]}}}`): they import of the app what its `imports.may` allows, and test code from their own folder, the top folder
 below the tests root. A tier's `folder` may lie inside another tier's (`unit` and `unit/meta`), never be the same one:
@@ -639,7 +647,7 @@ that switches or configures each (`-` for none: the rule is always on):
 | `must-import` | a file of a part that never reaches any of the targets the part must reach, nor an outside package, or a test that never reaches what its tier must | `parts.imports.must`, `tiers.imports.must` |
 | `scenario-coverage` | a variant of a result union with no row in its use case's test table, or a branch (a statement of `branching`, an expression of `branching_expressions`) in a table test's body; with `plain_tables`, in any table test of that tier; with no table form, a variant named by no test | `guards.scenario-coverage`, `tiers.plain_tables` |
 | `no-comments` | a comment of the language in the app or its tests (`#` for Python), but a doc comment and those its tools read | `guards.no-comments` |
-| `stand-ins` | a read port without a fake, or a mock without a spec or with a read port's | `guards.stand-ins`, `fakes` |
+| `stand-ins` | a read port without a fake (with `fakes.only`, one it names), or a mock without a spec or with a read port's; an entry of `fakes.only` that names no read port | `guards.stand-ins`, `fakes`, `fakes.only` |
 | `closed-tree` | a Python file of the app that lies in no part | `guards.closed-tree` |
 | `no-duplicates` | two functions or methods of the app with the same code | `guards.no-duplicates` |
 | `no-twins` | two public classes in parts of different names that declare the same fields in the same order: one type written twice; with `min_renamed`, also a copy that renamed a field, and with `min_subset`, one that kept at least half of the other's fields in its order; with `translated`, a pair is no twin when a file of a listed part builds one of the two through an import, imports the other (from the file defining it, or from one that takes it from there), and holds one function that names both; a class a file builds where it defines it is built through no import, and translates nothing; each pair so accepted is named in the enforcement section | `guards.no-twins` |
@@ -776,7 +784,7 @@ check's `accepted` accepts a finding also has `"accepted_findings"` in `enforcem
 - `enforcement`: every key always present, empty when there is nothing to report. `profile.looser` items are
   `{"key", "part", "what", "sentence"}` with `key` one of `imports.may`, `imports.may.types_only`, `imports.libraries`,
   `uses.never`, `untested`, `optional`, `imports.accepted`, `imports.types_only`, `imports.also`, `uses.apply_never`, `testing.skips`, `testing.shared`,
-  `fakes.tiers`, `files.pinned`, `reserved`, `imports.must`, `litmus`, `known`, `checks.accepted`, `structure.accepted`, `tiers.accepted`, `counterparts.accepted`, `translated` (the `sentence` names the full address, such as
+  `fakes.tiers`, `fakes.only`, `files.pinned`, `reserved`, `imports.must`, `litmus`, `known`, `checks.accepted`, `structure.accepted`, `tiers.accepted`, `counterparts.accepted`, `translated` (the `sentence` names the full address, such as
   `parts.kernel.imports.may`); `excluded` items
   `{"folder", "reason"}`; `known` items `{"file", "line", "name"}`, each public name `guards.dead-code.known` accepts
   as only the tests'; `translated` items `{"file", "line", "function", "built", "other"}`, each pair of classes
@@ -843,7 +851,8 @@ enforcement
   dropped or widened (`names`, `immutable`, `built_by`, compared kind by kind on the settings the part holds each kind
   to, for a kind either lists), a part's `shared` dropped or lowered, a tier's `imports.must` dropped or a part added
   to it, a tier no longer `plain_tables`, `testing.beside` set where the other leaves it out, an entry of
-  `testing.shared` the other does not share, a tier `fakes.tiers` lists that the other's does not, and an entry of a
+  `testing.shared` the other does not share, a tier `fakes.tiers` lists that the other's does not, `fakes.only`
+  written where the other leaves it out or an entry of the other's it drops, and an entry of a
   part's `imports.accepted` (a file and what it imports) the other's part does not hold, and an entry of a check's
   `accepted` (a file, and the variables it names) the other's check of the same id does not hold, and an entry of
   `structure.accepted` (a path) the other does not hold, and an entry of a tier's `accepted` (a file, and what it

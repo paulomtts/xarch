@@ -203,6 +203,7 @@ _KEYS: tuple[Key, ...] = (
     Key(FAKES, "for", True, rules=("stand-ins", "dead-code")),
     Key(FAKES, "prefix", rules=("stand-ins", "dead-code")),
     Key(FAKES, "tiers", rules=("tiers", "stand-ins")),
+    Key(FAKES, "only", rules=("stand-ins",)),
 
     _guard("scenario-coverage"),
     _guard("no-comments"),
