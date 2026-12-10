@@ -13,7 +13,7 @@ from xarch.modules.spec.application.logic.example_imports import (
     example_problems,
     shipped_problems,
 )
-from xarch.modules.spec.application.logic.file_types import file_types_of
+from xarch.modules.spec.application.logic.file_types import file_types_of, with_languages
 from xarch.modules.spec.application.logic.language_file import first_language, language_of
 from xarch.modules.spec.application.logic.looseness import origin_of
 from xarch.modules.spec.application.logic.profile_chain import Link, based_on_a_file, refuse_loop, resolved, unloaded
@@ -48,26 +48,28 @@ class ArchitectureService:
         source, architecture = self._load(location)
         return tuple(example_problems(architecture, self._reads(architecture, self._example_texts(source, architecture))))
 
-    def placed(self, location: str | Path) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]]]:
+    def placed(self, location: str | Path) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]], str]:
         """The files placement is held to, each its path below the app, the part it lies in and its code: the clean
-        ones (the docs' examples lying in a part, then `evals.placement.examples.clean`) and the flagged ones; raises
-        InvalidArchitecture if the file cannot be loaded or an example read."""
+        ones (the docs' examples lying in a part, then `evals.placement.examples.clean`) and the flagged ones, with the
+        name of the language the profile names, so that the profile is loaded once; raises InvalidArchitecture if the
+        file cannot be loaded or an example read."""
         source, architecture = self._load(location)
         texts = self._example_texts(source, architecture)
         docs = [(name, example.part, texts[name]) for name, example in architecture.examples.items() if example.part]
         flagged, clean = architecture.placed
         return (docs + [(path, self._part(architecture, path), code) for path, code in clean],
-                [(path, self._part(architecture, path), code) for path, code in flagged])
+                [(path, self._part(architecture, path), code) for path, code in flagged], architecture.language.name)
 
-    def imports(self, text: str) -> tuple[Import, ...]:
-        """The imports of a text, as the reader of the app's language reads them; none when it does not parse."""
-        found = self._reader.imports(text)
+    def imports(self, text: str, language: str) -> tuple[Import, ...]:
+        """The imports of a text, as the reader of the language the profile names reads them; none when it does not
+        parse."""
+        found = self._reader.imports(text, language)
         return found if isinstance(found, tuple) else ()
 
-    def comments(self, text: str) -> tuple[CommentSpan, ...]:
-        """Where each comment of a text lies, as the reader of the app's language finds them; none when it does not
-        parse."""
-        found = self._reader.comments(text)
+    def comments(self, text: str, language: str) -> tuple[CommentSpan, ...]:
+        """Where each comment of a text lies, as the reader of the language the profile names finds them; none when it
+        does not parse."""
+        found = self._reader.comments(text, language)
         return found if isinstance(found, tuple) else ()
 
     @staticmethod
@@ -97,7 +99,7 @@ class ArchitectureService:
         problems = shipped_problems(architecture, self._reads(architecture, examples), source.bundled)
         if problems:
             raise InvalidArchitecture(source.location, problems)
-        return list(doc_files(architecture, texts, examples, tier_examples, file_types=self._file_types()))
+        return list(doc_files(architecture, texts, examples, tier_examples, file_types=self._file_types(architecture.language.name)))
 
     def files(self, location: str | Path, app: str, presets: bool = True) -> list[ProjectFile]:
         """The project files the architecture declares for an app folder called app, each filled from its template
@@ -156,7 +158,9 @@ class ArchitectureService:
 
     def _reads(self, architecture: Architecture, texts: Mapping[str, str]) -> dict[str, Read]:
         """Each example the check reads, as the reader of the app's language reads its text, by name."""
-        return {example.name: self._reader.imports(texts[example.name]) for example in checked_examples(architecture)}
+        language = architecture.language.name
+        return {example.name: self._reader.imports(texts[example.name], language)
+                for example in checked_examples(architecture)}
 
     def _tier_example_texts(self, source: ArchitectureSource, architecture: Architecture) -> dict[str, str]:
         """A helper is keyed by its file; the app folder's placeholder is filled as the docs' example project has it."""
@@ -172,11 +176,12 @@ class ArchitectureService:
             self._testing = self._files.testing_presets()
         return self._testing
 
-    def _file_types(self) -> dict[str, FileType]:
-        """The kinds of file the docs quote besides the language of the app, read from their data file once."""
+    def _file_types(self, app: str) -> dict[str, FileType]:
+        """The kinds of file the docs quote besides the language of the app: those of their data file, read once, and
+        the endings of the other languages xarch ships."""
         if self._types is None:
             self._types = file_types_of(self._files.file_types())
-        return self._types
+        return with_languages(self._types, self._language_presets(), app)
 
     def default_language(self) -> Language:
         """The language of an app whose profile names none: the first the data files of the languages give, by name."""
@@ -202,8 +207,8 @@ class ArchitectureService:
             standard = self._runtime.standard_library(language.standard)
             reserved = self._runtime.reserved_words(language.standard)
             bound = self._runtime.builtin_names(language.standard)
-        return replace(language, checked=replace(language.checked, standard_modules=standard), standard_names=standard,
-                       reserved_names=reserved, builtin_names=bound)
+        checked = replace(language.checked, standard_modules=standard, name=language.name, predefined=bound)
+        return replace(language, checked=checked, standard_names=standard, reserved_names=reserved, builtin_names=bound)
 
     def _load(self, location: str | Path) -> tuple[ArchitectureSource, Architecture]:
         """The source and its architecture; a bundled one is read once, since it cannot change while xarch runs."""

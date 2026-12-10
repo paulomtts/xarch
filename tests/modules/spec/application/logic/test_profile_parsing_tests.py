@@ -173,6 +173,11 @@ def declaring(declared, **more) -> dict:
     return covered(testing=TS_FILES | {"declared": declared} | more, language="brace")
 
 
+def test_a_call_form_counts_a_negative_position_from_the_end():
+    framework = parsed(declaring([CALL_FORM | {"body": {"position": -1}}]), languages=BRACED).framework
+    assert framework.declared == (DeclaredForm(call=(("it",),), title=Place(0), body=Place(-1)),)
+
+
 def test_a_test_declared_by_a_call_form_is_its_callees_title_and_body_and_globals_are_names_bound_without_an_import():
     framework = parsed(declaring([CALL_FORM], globals=["it", "expect"]), languages=BRACED).framework
     assert framework == Framework(("*.test.ts",), (DeclaredForm(call=(("it",),), title=Place(0), body=Place(1)),),
@@ -208,7 +213,7 @@ NOT_A_LIST = f"{DECLARED_AT}: must be a non-empty list of test forms, each {{fun
                  id="a call form with no body"),
     pytest.param(TS_FILES | {"declared": [{"function": "test*"}, CALL_FORM | {"call": []}]},
                  f"{DECLARED_AT}.1.call: must list at least one callee", id="a call form with no callee, at its index"),
-    pytest.param(TS_FILES | {"declared": [CALL_FORM | {"title": {"position": -1}}]},
+    pytest.param(TS_FILES | {"declared": [CALL_FORM | {"title": {"position": True}}]},
                  f"{DECLARED_AT}.0.title: must be {{position: <n>, keyword: <name>}}, at least one of them, of the "
                  "holder's arguments", id="a bad title place"),
     pytest.param(TS_FILES | {"declared": [{"function": "test*", "colour": 1}]},
@@ -819,7 +824,8 @@ def test_no_callbacks_takes_the_parts_it_reads_in_the_order_written():
     pytest.param({"no-duplicates": {"min_statements": True}},
                  ["layered.yaml: guards.no-duplicates.min_statements: must be a whole number of statements, at least "
                   "1, such as 4"], id="no-duplicates, a boolean"),
-    pytest.param({"dead-code": {"x": 1}}, ["layered.yaml: guards.dead-code: unknown key 'x': use known, tests_only, untested"],
+    pytest.param({"dead-code": {"x": 1}},
+                 ["layered.yaml: guards.dead-code: unknown key 'x': use entry_points, known, tests_only, untested"],
                  id="dead-code, a parameter"),
     pytest.param({"pass-through": {}}, ["layered.yaml: guards.pass-through: missing `parts`"],
                  id="pass-through, no parts"),

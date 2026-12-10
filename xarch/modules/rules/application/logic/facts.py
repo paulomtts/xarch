@@ -11,7 +11,16 @@ turns its language's imports and names into such paths, and a fact into the app 
     file                the file as a whole, at line 0; traits no-statements when no function or method of it holds
                         a real statement, exceptions-only when it defines classes, every one an exception (below), and no
                         top-level function; lines how many lines it holds
-    names-mentioned     every name the file mentions, annotations included, by its last step alone
+    names-mentioned     every name the file mentions, annotations included, by its last step alone; for a file of the
+                        app, also each declaration of the app it imports by the name the declaration's own file
+                        exports it under, when that is not its own (a reader's exported), by its own name, followed
+                        through any file of the app that passes it on, a package file or not, by name or with every
+                        name of a module but those that import withholds and those the file passing them on
+                        declares itself (as its surface says), which shadow them; a declaration its file exports
+                        with no name of its own (exported as (name, name), an anonymous default) is named
+                        only so, by `<its file's steps>:<name>`, which no file spells (see reach_name), and
+                        by any file that imports its file whole (a namespace, a module read by a literal), or
+                        imports, however far, a file that does
     import              each import as written: the module it names (path), relative, standard, type-only
     imported-name       each name an import takes, path the module and the name (the module alone for an import of
                         a whole module), the name it takes (None for a whole module); its traits are the import's,
@@ -36,7 +45,9 @@ turns its language's imports and names into such paths, and a fact into the app 
     comment             each comment, text as written, name the marker it opens with; doc when it is a doc comment
     class               each class defined at the top level, name its name, names those its bases and body mention;
                         exception, record, interface and immutable when it is one (below); public when the reader
-                        says it is public; bases every class it derives from, however far (below)
+                        says it is public; surfaced when the surface its file makes public reaches it, as the
+                        reader reads that surface (see surfaces.surfaced); bases every class it derives from,
+                        however far (below)
     function            each function defined at the top level or in a class of the top level, name its name, path
                         its class and its name; top-level when it is in no class; public when the reader says it is
                         public; forwards when it is a method the reader says only forwards, text the callee it
@@ -78,6 +89,7 @@ from xarch.kernel.source import Import
 from xarch.modules.rules.application.logic.filters import in_scope
 from xarch.modules.rules.application.logic.imports import dotted, named_targets, targets
 from xarch.modules.rules.application.logic.places import place
+from xarch.modules.rules.application.logic.surfaces import surfaced
 from xarch.modules.rules.application.logic.tier_of import tested
 from xarch.modules.rules.domain.parsed import Class, Function, SourceFile
 from xarch.modules.rules.domain.profile import Profile
@@ -102,6 +114,7 @@ _FORWARDS = frozenset({"forwards"})
 _DOC = frozenset({"doc"})
 _PUBLIC = frozenset({"public"})
 _TYPE_ONLY = frozenset({"type-only"})
+_UNRESOLVED = frozenset({"unresolved"})
 
 
 def facts_of(app: Iterable[SourceFile], tests: Iterable[SourceFile], profile: Profile, root: str,
@@ -124,7 +137,10 @@ def facts_of(app: Iterable[SourceFile], tests: Iterable[SourceFile], profile: Pr
                       _bases([*((f, steps, root) for f, steps in parsed),
                               *((f, steps, root if f.beside else tests_root) for f, steps, _ in tests
                                 if f.error is None)]),
-                      _passed(app, root))
+                      _passed(app, root), {steps: dict(f.exported) for f, steps in parsed if f.exported},
+                      _every(app, root), _passed(app, root, any_file=True),
+                      {steps: _own(f) for f, steps in parsed if f.surface},
+                      _whole(app, root, known, profile.language.names_files))
     covered = {s.part: tier.name for tier in reversed(profile.tiers) for s in tier.subject}
     placed = [_covered(Read(file, steps, package, False, _placed(profile, cache, steps)), covered)
               for file, steps, package in app]
@@ -182,6 +198,7 @@ def _facts(kind: str, read: Read, profile: Profile, cache: Placements, defined: 
            facts: Facts) -> tuple[Fact, ...]:
     file, root = read.file, defined.root
     package = read.steps if read.package else read.steps[:-1]
+    names_files = profile.language.names_files
     if file.error is not None:
         unreadable = frozenset({"unreadable"} if file.error.unreadable else ())
         return (Fact("syntax-error", file.error.line, text=file.error.message, traits=unreadable),) \
@@ -192,14 +209,17 @@ def _facts(kind: str, read: Read, profile: Profile, cache: Placements, defined: 
         case "file":
             return (Fact("file", 0, traits=_file(file, read, defined), lines=file.lines),)
         case "names-mentioned":
-            return (Fact("names-mentioned", 0, names=file.named),)
+            exported = (frozenset() if read.in_tests or not defined.exported
+                        else _exported(file, package, facts.known, defined, names_files))
+            return (Fact("names-mentioned", 0, names=file.named | exported),)
         case "comment":
             return tuple(Fact("comment", c.line, name=c.marker or None, traits=_DOC if c.doc else frozenset(),
                               text=c.text) for c in file.comments)
         case "class":
             ports = {c.name: c for c in file.classes if c.interface}
             side = root if not read.in_tests or file.beside else facts.tests_root
-            return tuple(Fact("class", c.line, (c.name,), c.name, _class(c, read, defined, ports),
+            shapes = surfaced(file.surface)
+            return tuple(Fact("class", c.line, (c.name,), c.name, _class(c, read, defined, ports, shapes),
                               names=c.named, bases=_lineage((side, *read.steps, c.name), defined.bases))
                          for c in file.classes)
         case "function":
@@ -211,7 +231,8 @@ def _facts(kind: str, read: Read, profile: Profile, cache: Placements, defined: 
                          for c in file.callbacks)
         case "import":
             return tuple(Fact("import", i.line, i.module, traits=_TRAITS[i.relative, i.standard, False]
-                              | (_TYPE_ONLY if i.type_only else frozenset()),
+                              | (_TYPE_ONLY if i.type_only else frozenset())
+                              | (_UNRESOLVED if i.unresolved else frozenset()),
                               text=i.written) for i in file.imports)
         case "imported-name":
             return tuple(_imported(file))
@@ -238,74 +259,196 @@ def _facts(kind: str, read: Read, profile: Profile, cache: Placements, defined: 
                               traits=_TYPE_ONLY if i.type_only else frozenset())
                          for i in (file.imports if file.beside else tuple(i for i in file.imports if not i.relative))
                          for line, target in targets((i,), package if file.beside else (),
-                                                     facts.known | facts.beside, root)
+                                                     facts.known | facts.beside, root, names_files=names_files)
                          if target not in facts.beside)
         case "import-into-app":
             return tuple(Fact("import-into-app", line, name=name, target=target, at=_placed(profile, cache, target),
                               traits=_TYPE_ONLY if i.type_only else frozenset())
-                         for i in file.imports for line, target, name in named_targets((i,), package, facts.known, root))
+                         for i in file.imports
+                         for line, target, name in named_targets((i,), package, facts.known, root, names_files=names_files))
         case "import-to-definition" if read.in_tests:
             return tuple(Fact("import-to-definition", line, target=target, at=_placed(profile, cache, target),
                               traits=_TYPE_ONLY if i.type_only else frozenset())
                          for i in (file.imports if file.beside else tuple(i for i in file.imports if not i.relative))
                          for line, target in _defined(i, package if file.beside else (), facts.known | facts.beside,
-                                                      defined)
+                                                      defined, names_files)
                          if target not in facts.beside)
         case "import-to-definition":
             return tuple(Fact("import-to-definition", line, name=name, target=target,
                               at=_placed(profile, cache, target), traits=_TYPE_ONLY if i.type_only else frozenset())
                          for i in file.imports
-                         for line, target, name in _named_definitions(i, package, facts.known, defined))
+                         for line, target, name in _named_definitions(i, package, facts.known, defined, names_files))
         case "import-into-tests":
             return tuple(Fact("import-into-tests", line, target=target)
-                         for line, target in _into_tests(read, package, facts)) if read.in_tests else ()
+                         for line, target in _into_tests(read, package, facts, names_files)) if read.in_tests else ()
     raise ValueError(f"no kind of fact is named {kind!r}")
 
 
-def _passed(app: Iterable[tuple[SourceFile, tuple[str, ...], bool]],
-            root: str) -> dict[tuple[str, ...], dict[str, tuple[tuple[str, ...], str]]]:
-    """The names each package file of the app passes on, by its steps below the root: each name a from-import of the
-    app it makes binds (under the name it takes, or another), with the module below the root it takes it from and the
-    name it takes there; an import of every name a module makes public passes on nothing this reads."""
+def _passed(app: Iterable[tuple[SourceFile, tuple[str, ...], bool]], root: str,
+            any_file: bool = False) -> dict[tuple[str, ...], dict[str, tuple[tuple[str, ...], str]]]:
+    """The names each package file of the app (any_file: each file of the app) passes on, by its steps below the root:
+    each name a from-import of the app it makes binds (under the name it takes, or another), with the module below the
+    root it takes it from and the name it takes there; an import of every name a module makes public passes on nothing
+    this reads."""
     found: dict[tuple[str, ...], dict[str, tuple[tuple[str, ...], str]]] = {}
     for file, steps, package in app:
-        if not package or file.error is not None:
+        if not (package or any_file) or file.error is not None:
             continue
         passed: dict[str, tuple[tuple[str, ...], str]] = {}
         for i in file.imports:
             if i.names is None or i.every:
                 continue
             bound = dict(i.aliases)
-            for base, name in imported_names(i, steps, root):
+            for base, name in imported_names(i, steps if package else steps[:-1], root):
                 if name is not None:
                     passed.setdefault(bound.get(name, name), (base, name))
         found[steps] = passed
     return found
 
 
-def _named_definitions(i: Import, package: tuple[str, ...], known: frozenset[tuple[str, ...]],
-                       defined: Defined) -> Iterator[tuple[int, tuple[str, ...], str | None]]:
+def _own(file: SourceFile) -> frozenset[str]:
+    """The names a file of the app exports a declaration of its own top level under, by that declaration's own name, as
+    its surface says: each public one, but one it exports only under another name."""
+    renamed = {own for _, own in file.exported}
+    return frozenset(s.name for s in file.surface if s.public and s.name and s.name not in renamed)
+
+
+def _whole(app: Iterable[tuple[SourceFile, tuple[str, ...], bool]], root: str, known: frozenset[tuple[str, ...]],
+           names_files: bool) -> dict[tuple[str, ...], tuple[tuple[str, ...], ...]]:
+    """The modules below the root each file of the app takes whole (an import of a module that takes no name of it:
+    a namespace, a module read by a literal, a re-export of a namespace), by its steps below the root, in order."""
+    found: dict[tuple[str, ...], tuple[tuple[str, ...], ...]] = {}
+    for file, steps, package in app:
+        if file.error is None:
+            modules = tuple(dict.fromkeys(target for _, target, name in named_targets(
+                file.imports, steps if package else steps[:-1], known, root, names_files=names_files) if name is None))
+            if modules:
+                found[steps] = modules
+    return found
+
+
+def _every(app: Iterable[tuple[SourceFile, tuple[str, ...], bool]],
+           root: str) -> dict[tuple[str, ...], tuple[tuple[tuple[str, ...], frozenset[str]], ...]]:
+    """The modules below the root each file of the app passes every name of on, by its steps below the root: each
+    module an import of every name a module makes public takes, in order, with the names that import withholds,
+    which it does not pass on."""
+    found: dict[tuple[str, ...], tuple[tuple[tuple[str, ...], frozenset[str]], ...]] = {}
+    for file, steps, package in app:
+        if file.error is None:
+            modules = tuple((base, i.withheld) for i in file.imports if i.every
+                            for base, _ in imported_names(i, steps if package else steps[:-1], root))
+            if modules:
+                found[steps] = modules
+    return found
+
+
+def _named_definitions(i: Import, package: tuple[str, ...], known: frozenset[tuple[str, ...]], defined: Defined,
+                       names_files: bool) -> Iterator[tuple[int, tuple[str, ...], str | None]]:
     """What named_targets yields of the import, each name taken from a package file that passes it on followed to
-    where it is defined: through each package file that takes it in turn, each once, to the file it is then a file of,
-    or to the module that takes it by no import, with the name it has there."""
-    for line, target, name in named_targets((i,), package, known, defined.root):
-        seen: set[tuple[tuple[str, ...], str]] = set()
-        while name is not None and name in defined.passed.get(target, {}) and (target, name) not in seen:
-            seen.add((target, name))
-            target, name = defined.passed[target][name]
-            if target + (name,) in known:
-                target, name = target + (name,), None
-        yield line, target, name
+    where it is defined: through each package file that takes it in turn, each once, to the file it is then a file of
+    (when the language says an imported name may name a file, names_files), or to the module that takes it by no
+    import, with the name it has there."""
+    for line, target, name in named_targets((i,), package, known, defined.root, names_files=names_files):
+        yield (line, *_passed_on(target, name, known, defined, names_files))
 
 
-def _defined(i: Import, package: tuple[str, ...], known: frozenset[tuple[str, ...]],
-             defined: Defined) -> Iterator[tuple[int, tuple[str, ...]]]:
+def _passed_on(target: tuple[str, ...], name: str | None, known: frozenset[tuple[str, ...]], defined: Defined,
+               names_files: bool) -> tuple[tuple[str, ...], str | None]:
+    """A name taken from a module followed through each package file that passes it on by name, each once (see
+    _named_definitions)."""
+    seen: set[tuple[tuple[str, ...], str]] = set()
+    while name is not None and name in defined.passed.get(target, {}) and (target, name) not in seen:
+        seen.add((target, name))
+        target, name = defined.passed[target][name]
+        if names_files and target + (name,) in known:
+            target, name = target + (name,), None
+    return target, name
+
+
+def _exported(file: SourceFile, package: tuple[str, ...], known: frozenset[tuple[str, ...]], defined: Defined,
+              names_files: bool) -> frozenset[str]:
+    """The declarations of the app a file imports by the name their own file exports them under, by their own name:
+    each name an import takes, followed through any file of the app that passes it on (see _exported_as), that its
+    file exports a declaration under."""
+    taken = list(named_targets(file.imports, package, known, defined.root, names_files=names_files))
+    found = {_exported_as(target, name, known, defined, names_files) for _, target, name in taken if name is not None}
+    return frozenset(own for own in found if own is not None) | _taken_whole(
+        [(target, name is None) for _, target, name in taken], defined)
+
+
+def _taken_whole(taken: list[tuple[tuple[str, ...], bool]], defined: Defined) -> frozenset[str]:
+    """The declarations with no name of their own (see _nameless) of the modules taken whole: of each module an import
+    takes whole, and, however far, of each module a module imported takes whole in turn, each once; a module taken
+    whole may pass its namespace on by any name, so any use of it counts as a use of each."""
+    found: set[str] = set()
+    seen: set[tuple[str, ...]] = set()
+    waiting = [module for module, _ in taken]
+    wholly = {module for module, whole in taken if whole}
+    while waiting:
+        module = waiting.pop()
+        if module in wholly:
+            found |= {_nameless(module, own) for name, own in defined.exported.get(module, {}).items() if name == own}
+        if module in seen:
+            continue
+        seen.add(module)
+        for inner in defined.whole.get(module, ()):
+            wholly.add(inner)
+            waiting.append(inner)
+    return frozenset(found)
+
+
+def _exported_as(target: tuple[str, ...], name: str, known: frozenset[tuple[str, ...]], defined: Defined,
+                 names_files: bool) -> str | None:
+    """The own name of the declaration a name taken from target is exported as, by the file that declares it: the
+    declaration the file at hand exports under that name (exported), one with no name of its own named so (see
+    _nameless), and one that stands for a name the file takes by an import followed on as that name; else the file's
+    own declaration of that name (own), which shadows what it passes on; else the name followed through the file it is
+    passed on from by name (relayed), then through each module the file passes every name of on but those it withholds
+    (every), in order, each once, in turn; None when no file declares one under it."""
+    seen: set[tuple[tuple[str, ...], str]] = set()
+    waiting: list[tuple[tuple[str, ...], str]] = [(target, name)]
+    while waiting:
+        at, taken = waiting.pop(0)
+        if (at, taken) in seen:
+            continue
+        seen.add((at, taken))
+        own = defined.exported.get(at, {}).get(taken)
+        if own is not None and own == taken:
+            return _nameless(at, own)
+        if own is not None and own not in defined.relayed.get(at, {}):
+            return own
+        if own is not None:
+            taken = own
+        elif taken in defined.own.get(at, ()):
+            return taken
+        relayed = defined.relayed.get(at, {}).get(taken)
+        if relayed is not None and not (names_files and relayed[0] + (relayed[1],) in known):
+            waiting.append(relayed)
+        waiting += [(module, taken) for module, withheld in defined.every.get(at, ()) if taken not in withheld]
+    return None
+
+
+def reach_name(steps: tuple[str, ...], name: str, file: SourceFile) -> str:
+    """The name a declaration of a file of the app is reached by: its own, but for one its file exports with no name
+    of its own (exported holds it as (name, name)), which only an import that resolves to it names, by its file's
+    steps and its name (see _nameless), which no file spells."""
+    return _nameless(steps, name) if (name, name) in file.exported else name
+
+
+def _nameless(steps: tuple[str, ...], name: str) -> str:
+    """How names-mentioned names a declaration with no name of its own: `<its file's steps, joined by />:<name>`."""
+    return f"{'/'.join(steps)}:{name}"
+
+
+def _defined(i: Import, package: tuple[str, ...], known: frozenset[tuple[str, ...]], defined: Defined,
+             names_files: bool) -> Iterator[tuple[int, tuple[str, ...]]]:
     """What _named_definitions yields, without the names."""
-    for line, target, _ in _named_definitions(i, package, known, defined):
+    for line, target, _ in _named_definitions(i, package, known, defined, names_files):
         yield line, target
 
 
-def _into_tests(read: Read, package: tuple[str, ...], facts: Facts) -> list[tuple[int, tuple[str, ...]]]:
+def _into_tests(read: Read, package: tuple[str, ...], facts: Facts,
+                names_files: bool) -> list[tuple[int, tuple[str, ...]]]:
     """What a test's imports reach of the test code: for a test below the tests root, what they reach below it, its
     relative imports read from its own package; for a test beside the code, what its absolute imports reach below the
     tests root (the fakes, which its tier may import only when it tests a part they stand in for, and any other test
@@ -314,9 +457,10 @@ def _into_tests(read: Read, package: tuple[str, ...], facts: Facts) -> list[tupl
     imports = read.file.imports
     beside = read.file.beside
     own = list(targets(tuple(i for i in imports if not i.relative) if beside else imports, () if beside else package,
-                       facts.known_tests, facts.tests_root))
+                       facts.known_tests, facts.tests_root, names_files=names_files))
     near = imports if beside else tuple(i for i in imports if not i.relative)
-    return [*own, *((line, target) for line, target in targets(near, package, facts.beside, facts.root)
+    return [*own, *((line, target) for line, target in targets(near, package, facts.beside, facts.root,
+                                                               names_files=names_files)
                     if target in facts.beside)]
 
 
@@ -345,11 +489,11 @@ def _placed(profile: Profile, cache: Placements, path: tuple[str, ...]) -> Place
     return found[path]
 
 
-def _class(cls: Class, read: Read, defined: Defined, ports: dict[str, Class]) -> frozenset[str]:
+def _class(cls: Class, read: Read, defined: Defined, ports: dict[str, Class], shapes: set[str]) -> frozenset[str]:
     exception = (read.steps, cls.name) in defined.exceptions and not read.in_tests
     return frozenset(n for n, on in (("exception", exception), ("record", cls.record),
                                      ("interface", ports.get(cls.name) is cls), ("immutable", cls.immutable),
-                                     ("public", cls.public)) if on)
+                                     ("public", cls.public), ("surfaced", cls.name in shapes)) if on)
 
 
 def _built(func: tuple[str, ...], defined: Defined) -> frozenset[str]:

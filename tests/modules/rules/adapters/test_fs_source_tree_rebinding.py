@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from xarch.modules.rules.adapters.fs_source_tree import FsSourceTree
+from xarch.modules.rules.adapters.read_cache import ReadCache
 from xarch.modules.rules.domain.parsed import SourceFile
 from xarch.platform.filesystem import FileSystem
 
@@ -15,7 +16,7 @@ NOW = ("datetime", "datetime", "now")
 
 def parsed(tmp_path: Path, text: str) -> SourceFile:
     (tmp_path / "x.py").write_text(text)
-    return FsSourceTree(FileSystem()).read(tmp_path, [("x.py",)], standard=frozenset(sys.stdlib_module_names),
+    return FsSourceTree(FileSystem(), ReadCache(FileSystem())).read(tmp_path, [("x.py",)], standard=frozenset(sys.stdlib_module_names),
                                            private="_", special=r"(?=__)\w*(?<=__)")[0]
 
 

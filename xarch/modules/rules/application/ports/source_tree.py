@@ -23,7 +23,8 @@ class SourceTree(Protocol):
     def read(self, root: Path, paths: list[tuple[str, ...]], tables: tuple[TableForm, ...] = (),
              immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = (), *,
              standard: frozenset[str], private: str, special: str, declared: tuple[TestForm, ...] = (),
-             globals: tuple[tuple[str, ...], ...] = ()) -> list[SourceFile]:
+             globals: tuple[tuple[str, ...], ...] = (), language: str,
+             predefined: frozenset[str] = frozenset()) -> list[SourceFile]:
         """The files at paths below root, parsed; one that does not parse holds its error. A function holds the
         tables written in one of the forms `tables` holds, each tagged with the index of its form; with none, no
         table is recognised. A file holds a test for each function whose name matches the pattern of a function form
@@ -35,7 +36,8 @@ class SourceTree(Protocol):
         `standard` holds; a relative one never is. A name is public unless it starts with `private`, how the
         language starts a private name ("": every name is public). A class is a record when every method's name
         matches `special` in full, a regular expression ("": no name is special), and a top-level function of its
-        file names it in its return annotation."""
+        file names it in its return annotation. `language` is the profile's language by name, which every call names
+        and a reader of one language ignores; `predefined` are the names the language binds without an import."""
         ...
 
     def existing(self, paths: Iterable[Path]) -> frozenset[Path]:
@@ -47,11 +49,13 @@ class SourceTree(Protocol):
         ...
 
     def parsed(self, text: str, standard: frozenset[str], *, private: str, special: str,
-               immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = ()) -> SourceFile:
+               immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = (), language: str,
+               predefined: frozenset[str] = frozenset()) -> SourceFile:
         """A source text of the app's language that is in no file, parsed as a file of it is, an absolute import of
         the standard library when its first step is one of the modules `standard` holds, a name public unless it
         starts with `private`, a class a record as `special` says, an immutable record or an interface as the marks
-        `immutable` and `interface` hold say (see read); one that does not parse holds its error."""
+        `immutable` and `interface` hold say (see read), `language` and `predefined` being as there; one that does not
+        parse holds its error."""
         ...
 
     def resolved(self, folder: Path, path: Path) -> Path:

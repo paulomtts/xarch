@@ -1,0 +1,184 @@
+# The language TypeScript, as a profile names it with `language: typescript`: what is true of the language as a whole
+# and is needed outside the reader that turns source into facts. Its keys mean what they mean in python.yaml; this
+# says what TypeScript gives for each.
+#
+# title is how a message says it. extensions are the endings of a source file's name, .ts first, the one a message
+# prints; .js and .mjs files are not read. package_files are the files that stand for the folder holding them:
+# index.ts and index.tsx, which an import of the folder (`./core`, `.` or `..`) names.
+#
+# interface marks a class that is an interface (a port) by the keyword its declaration carries, interface. The reader
+# adds a rule of its own: an interface that declares only fields, no method and no call signature, is a record shape
+# and no interface, since TypeScript writes ports and plain data shapes with the same keyword.
+#
+# dynamic is the callable that imports by a name worked out when the code runs, node:module's createRequire; an
+# `import(...)` or a `require(...)` of anything but a string literal the reader lists as an unresolved import itself.
+# dynamic_attributes is the callable that reads a member by a computed name: the reader writes `ns[expr]`, on a name
+# an import binds, as a call of globalThis's Reflect.get on ns, which is what it means, so that it is listed as
+# dynamic.
+#
+# namespace is globalThis, the namespace of the names the language binds without an import. cache is left out:
+# tsc's output folder is the project's choice, and lies outside the app's source.
+#
+# standard gives Node's builtin modules, the reserved words and the builtins as lists, so that spec reads them from
+# here and asks no runtime. The reader reads an import of a builtin module written without its node: prefix (`fs`)
+# as the one written with it (`node:fs`), so that both spellings are one module of the standard library; node:sea,
+# node:sqlite and node:test Node has only with the prefix, so a bare `sqlite` or `test` is a package.
+#
+# name is what a name may be; package what an import names from outside the app as one step: a package of the
+# registry, scoped or not, or one of Node's own modules (node:fs); member, #, joins a package to a name in it in a
+# profile's lists.
+#
+# private is left out: a name is public or not by `export` and by `private`, `protected` or `#`, which the reader
+# reads; it never decides by a prefix. special, call, unannotated and encoding are left out: TypeScript has none.
+#
+# nothing holds the return annotations that say a function gives no value, as written.
+#
+# comments come in three forms, a line one (//), a block one (/* */) and a doc one (/** */); a `/**/` is a block
+# comment, no doc. directives are the comment texts its tools read (the compiler, eslint, prettier, biome and the
+# coverage tools), after the marker of a comment of any form. shebang is how line 1 names the program that runs the
+# file.
+#
+# branching holds the keywords of the statements that branch (else and catch belong to their if and try);
+# branching_expressions the conditional expression, recorded as `?`.
+#
+# immutable marks a record whose every field is readonly, or a type alias written with globalThis's Readonly.
+#
+# importing is how a file imports a name from another file of the app, {path} standing for its path from the
+# importing file. writing says how a row of a table of cases is written (a call, or a literal row whose id a field
+# gives) and how a call that builds a mock names its spec (by position or by type argument); TypeScript passes no
+# argument by keyword, so it gives no keyword template. worked says how the code of the checks written for the
+# explanation is written.
+#
+# The reader also reads the project's settings to resolve an import as tsc would: the nearest tsconfig.json (its
+# extends, baseUrl and paths) and the nearest package.json (its imports, and its exports for the app's own name). An
+# import it cannot follow so is listed unresolved, never read as something else.
+#
+# supplies: the facts its reader turns the source into, each exact or {partial: what it misses}; a key whose check
+# needs a fact not listed here is refused, and one that reads a partial fact is listed as approximate. file.package,
+# that a file stands for its folder, is never listed here: it follows package_files.
+title: TypeScript
+extensions: [.ts, .tsx, .mts, .cts]
+package_files: [index.ts, index.tsx]
+# names_files: false, since an import names a file and the names it takes are ones that file binds, never files:
+# `import { y } from "./core/x.ts"` takes y from core/x.ts though core/x/y.ts exists, and `import { a } from "./core"`
+# takes a from core/index.ts though core/a.ts exists, as tsc reads them.
+names_files: false
+# structural: true, since a type matches by its shape: another file passes an object literal where an interface is
+# asked for without ever naming it, and names a declaration only when its own file exports it. So an interface its file
+# does not export is no port (no other file could name it), and one that the surface of an exported declaration of its
+# own file reaches (a parameter, a return type, a property of an exported type) is used when that declaration is:
+# when another file of the app names it, or guards.dead-code.entry_points lists it, for dead-code's ports and its
+# tests_only alike.
+structural: true
+interface: [{keyword: interface}]
+dynamic: ["node:module#createRequire"]
+dynamic_attributes: ["globalThis#Reflect.get"]
+namespace: globalThis
+standard:
+  modules: ["node:assert", "node:async_hooks", "node:buffer", "node:child_process", "node:cluster", "node:console",
+            "node:constants", "node:crypto", "node:dgram", "node:diagnostics_channel", "node:dns", "node:domain",
+            "node:events", "node:fs", "node:http", "node:http2", "node:https", "node:inspector", "node:module",
+            "node:net", "node:os", "node:path", "node:perf_hooks", "node:process", "node:punycode",
+            "node:querystring", "node:readline", "node:repl", "node:sea", "node:sqlite", "node:stream",
+            "node:string_decoder", "node:sys", "node:test", "node:timers", "node:tls", "node:trace_events",
+            "node:tty", "node:url", "node:util", "node:v8", "node:vm", "node:wasi", "node:worker_threads",
+            "node:zlib"]
+  reserved: [break, case, catch, class, const, continue, debugger, default, delete, do, else, enum, export, extends,
+             "false", finally, for, function, if, import, in, instanceof, new, "null", return, super, switch, this,
+             throw, "true", try, typeof, var, void, while, with, implements, interface, let, package, private,
+             protected, public, static, yield, await]
+  builtins: [globalThis, console, process, Buffer, setTimeout, clearTimeout, setInterval, clearInterval,
+             setImmediate, clearImmediate, queueMicrotask, structuredClone, fetch, crypto, performance, navigator,
+             atob, btoa, URL, URLSearchParams, TextEncoder, TextDecoder, AbortController, AbortSignal, Event,
+             EventTarget, MessageChannel, MessagePort, BroadcastChannel, Blob, File, FormData, Headers, Request,
+             Response, WebAssembly, Promise, Map, Set, WeakMap, WeakSet, WeakRef, FinalizationRegistry, Array,
+             Object, Function, String, Number, Boolean, Symbol, BigInt, Date, Math, JSON, Reflect, Proxy, RegExp,
+             Intl, Atomics, ArrayBuffer, SharedArrayBuffer, DataView, Int8Array, Uint8Array, Uint8ClampedArray,
+             Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array, BigInt64Array,
+             BigUint64Array, Error, TypeError, RangeError, SyntaxError, ReferenceError, EvalError, URIError,
+             AggregateError, parseInt, parseFloat, isNaN, isFinite, encodeURI, decodeURI, encodeURIComponent,
+             decodeURIComponent, undefined, NaN, Infinity, Partial, Required, Readonly, Record, Pick, Omit, Exclude,
+             Extract, NonNullable, Parameters, ReturnType, InstanceType, Awaited, ReadonlyArray, PromiseLike,
+             ArrayLike, Iterable, Iterator, IterableIterator, AsyncIterable, AsyncIterator]
+name: '(?!\d)[\w$]+'
+package: '@[a-z0-9~-][a-z0-9._~-]*/[a-z0-9~-][a-z0-9._~-]*|[a-z0-9~-][a-z0-9._~-]*|node:[a-z0-9_]+'
+member: "#"
+nothing: [void, undefined, "Promise<void>"]
+comments: [{line: "//"}, {block: ["/*", "*/"]}, {doc: ["/**", "*/"]}]
+directives: ["@ts-ignore", "@ts-expect-error", "@ts-nocheck", "@ts-check", eslint-disable, eslint-enable,
+             "prettier-ignore", "biome-ignore", "c8 ignore", "istanbul ignore"]
+shebang: "#!"
+branching: [if, switch, try, for, while, do]
+branching_expressions: ["?"]
+immutable: [{fields: readonly}, {type: "globalThis#Readonly"}]
+importing: 'import { {name} } from "{path}";'
+writing:
+  call: "{callee}(...)"
+  field: '{..., {field}: "{text}"}'
+  specs:
+    position: "{callee}({before}{value})"
+    type_argument: "{callee}<{before}{value}>()"
+worked:
+  subclass: "class {name} extends {base} {}"
+  function: "function {name}({parameter}) {}"
+  defaulted: "function {name}({parameter} = {value}) {}"
+  annotated: "function {name}({parameter}: {annotation}) {}"
+  returning: "function {name}(): {returns} {}"
+  positional_call: "{callee}({value});"
+supplies:
+  file: exact
+  file.lines: exact
+  syntax: {partial: "tree-sitter's grammar accepts some text the TypeScript compiler refuses, and its message says where the error is, not what is wrong"}
+  import: exact
+  import.relative: exact
+  import.standard: exact
+  import.type_only: {partial: "an import used only as a type but not written `import type` (or with every name marked `type`) is read as one made when the code runs; under verbatimModuleSyntax the two agree"}
+  import.aliases: exact
+  import.resolved: exact
+  import.mentioned: exact
+  comment: exact
+  comment.doc: exact
+  public: exact
+  use: exact
+  call: exact
+  call.positional: exact
+  call.type_arguments: exact
+  call.function: exact
+  method_call: exact
+  parameter_call: exact
+  callback: {partial: "a parameter annotated by a type alias or an interface that is callable is not marked annotated as a callable"}
+  class: exact
+  class.methods: exact
+  class.attributes: exact
+  class.fields: exact
+  class.types: exact
+  class.exception: exact
+  class.named: exact
+  class.bases: exact
+  class.immutable: exact
+  class.interface: exact
+  class.record: exact
+  function: exact
+  function.top_level: exact
+  function.statements: exact
+  function.shape: exact
+  function.signature: exact
+  function.parameters: exact
+  function.return_annotation: exact
+  function.sole_call: exact
+  function.decorated: exact
+  function.forwards: exact
+  function.returns: exact
+  function.blocks: exact
+  function.expressions: exact
+  function.asserts: {partial: "TypeScript has no assert statement: a call of what node:assert or node:assert/strict exports is read as one, an assertion library's call is not"}
+  function.mentions: exact
+  function.named: exact
+  function.tables.loop: exact
+  test.function: exact
+  test.call: exact
+  union: exact
+  module_functions: exact
+  constant: exact
+  named: exact
+  piece: exact

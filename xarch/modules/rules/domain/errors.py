@@ -82,3 +82,11 @@ class StrictAgainst(DomainError):
     def __init__(self) -> None:
         super().__init__("--against shows a comparison and --strict fails on one: run `check --strict` without "
                          "--against, and it judges the profile against its baseline")
+
+
+class ReaderUnavailable(DomainError):
+    """The language the profile names has no reader; hint says which languages xarch reads."""
+
+    def __init__(self, language: str, hint: str):
+        super().__init__(f"the profile's language, {language}, {hint}")
+        self.language, self.hint = language, hint

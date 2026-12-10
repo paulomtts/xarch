@@ -73,6 +73,7 @@ class SpecProfiles:
                        no_twins_translated=guards.no_twins_translated,
                        dead_code=guards.dead_code, untested=guards.untested, tests_only=guards.tests_only,
                        tests_only_known=guards.tests_only_known,
+                       tests_only_entry_points=guards.tests_only_entry_points,
                        pass_through=guards.pass_through,
                        holds={p.name: tuple(h.kind for h in p.holds) for p in parts if p.holds},
                        holds_immutable={p.name: tuple(h.kind for h in p.holds if h.immutable) for p in parts

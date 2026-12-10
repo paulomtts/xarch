@@ -7,9 +7,22 @@ import pytest
 
 from tests.modules.rules.builders import BRACE, PERCENT, PROFILE, imp, in_tests, profile, source
 from xarch.kernel.placement import Place
-from xarch.kernel.source import Unparsable
+from xarch.kernel.source import Import, Unparsable
+from xarch.modules.rules.application.logic import facts
 from xarch.modules.rules.application.logic.facts import KINDS, facts_of
-from xarch.modules.rules.domain.parsed import Call, Callback, Class, Comment, Function, Method, MethodCall, SoleCall, SourceFile, Use
+from xarch.modules.rules.domain.parsed import (
+    Call,
+    Callback,
+    Class,
+    Comment,
+    Function,
+    Method,
+    MethodCall,
+    SoleCall,
+    SourceFile,
+    Surface,
+    Use,
+)
 from xarch.modules.rules.domain.rule import EXISTING, MAY_NOT, MUST_BE_REACHED, MUST_REACH, Fact, Match, Rule
 from xarch.modules.rules.domain.vocabulary import KINDS as VOCABULARY
 from xarch.profile_values.checks import APP, TESTS, Condition, Saying, Scope
@@ -270,6 +283,90 @@ def test_a_class_a_function_and_a_name_an_import_takes_carry_public_exactly_when
         ("shown", True), ("hidden", False), (None, False)]
 
 
+def test_a_file_names_a_declaration_it_imports_by_the_name_its_own_file_exports_it_under():
+    ids = source("kernel/ids.ts", functions=(Function(1, "make"),), exported=(("default", "make"),), language=BRACE)
+    user = source("modules/docs/domain/a.ts", imp(1, "app.kernel.ids", "default", language=BRACE),
+                  named=frozenset({"one"}), language=BRACE)
+    other = source("modules/docs/domain/b.ts", imp(1, "app.kernel.other", "default", language=BRACE), language=BRACE)
+    files = facts_of([ids, user, other], [], replace(PROFILE, language=BRACE), "app").files
+    assert [f.facts["names-mentioned"][0].names for f in files] == [frozenset(), frozenset({"one", "make"}), frozenset()]
+
+
+def star(line: int, module: str, withheld: frozenset[str] = frozenset()) -> Import:
+    """`export * from "./<module>"`, as a reader of a language that writes one hands it over, withholding the names
+    given."""
+    return Import(line, (module,), ("*",), True, 0, written=f"./{module}", every=True, withheld=withheld)
+
+
+def relaying(path: str, *imports: Import) -> SourceFile:
+    """A file of the app at path that passes on what its imports take."""
+    return source(path, *imports, language=BRACE)
+
+
+@pytest.mark.parametrize("barrel, imported, mentioned", [
+    pytest.param(relaying("kernel/all.ts", star(1, "a")), "all.b", {"one", "make"},
+                 id="a file that is no package file passing every name on"),
+    pytest.param(relaying("kernel/all.ts", Import(1, ("a",), ("b",), True, 0, written="./a")), "all.b", {"one", "make"},
+                 id="a file that is no package file passing the name on by name"),
+    pytest.param(relaying("kernel/all.ts", Import(1, ("a",), ("b",), True, 0, written="./a", aliases=(("b", "c"),))),
+                 "all.c", {"one", "make"}, id="a file that is no package file passing the name on under another"),
+    pytest.param(relaying("kernel/index.ts", star(1, "a", frozenset({"b"}))), "b", {"one"},
+                 id="a name an import of every name withholds is not passed on"),
+    pytest.param(relaying("kernel/all.ts", star(1, "a", frozenset({"b"}))), "all.b", {"one"},
+                 id="nor by a file that is no package file"),
+    pytest.param(replace(relaying("kernel/all.ts", star(1, "a")), surface=(Surface("b", True, False),)), "all.b",
+                 {"one", "b"}, id="a declaration of the file that passes every name on shadows the name it declares"),
+    pytest.param(replace(relaying("kernel/all.ts", star(1, "a")), surface=(Surface("b", False, False),)), "all.b",
+                 {"one", "make"}, id="one it does not export does not"),
+    pytest.param(replace(relaying("kernel/all.ts", star(1, "a")), surface=(Surface("b", True, False),),
+                         exported=(("c", "b"),)), "all.b", {"one", "make"},
+                 id="nor one it exports only under another name"),
+])
+def test_a_file_names_a_declaration_it_imports_by_its_exported_name_through_any_file_that_passes_it_on(
+        barrel, imported, mentioned):
+    ids = source("kernel/a.ts", functions=(Function(1, "make"),), exported=(("b", "make"),), language=BRACE)
+    module, _, name = f"app.kernel.{imported}".rpartition(".")
+    user = source("modules/docs/domain/u.ts", imp(1, module, name, language=BRACE), named=frozenset({"one"}),
+                  language=BRACE)
+    files = facts_of([ids, barrel, user], [], replace(PROFILE, language=BRACE), "app").files
+    assert files[-1].facts["names-mentioned"][0].names == frozenset(mentioned)
+
+
+def test_an_import_to_definition_stops_at_a_file_that_is_no_package_file_as_it_did():
+    ids = source("kernel/a.ts", functions=(Function(1, "make"),), exported=(("b", "make"),), language=BRACE)
+    barrel = relaying("kernel/all.ts", Import(1, ("a",), ("b",), True, 0, written="./a"))
+    user = source("modules/docs/domain/u.ts", imp(1, "app.kernel.all", "b", language=BRACE), language=BRACE)
+    files = facts_of([ids, barrel, user], [], replace(PROFILE, language=BRACE), "app").files
+    assert [(f.target, f.name) for f in files[-1].facts["import-to-definition"]] == [(("kernel", "all"), "b")]
+
+
+@pytest.mark.parametrize("defining, barrels", [
+    pytest.param("kernel/a.ts", {"kernel/index.ts": ("a",)}, id="a barrel"),
+    pytest.param("kernel/sub/a.ts", {"kernel/index.ts": ("sub",), "kernel/sub/index.ts": ("a",)},
+                 id="a barrel of a barrel"),
+])
+def test_a_file_names_a_declaration_it_imports_by_its_exported_name_through_a_barrel_that_passes_on_every_name(
+        defining, barrels):
+    ids = source(defining, functions=(Function(1, "make"),), exported=(("b", "make"),), language=BRACE)
+    passing = [source(path, *(star(n, module) for n, module in enumerate(modules, 1)), language=BRACE)
+               for path, modules in barrels.items()]
+    user = source("modules/docs/domain/u.ts", imp(1, "app.kernel", "b", language=BRACE), named=frozenset({"one"}),
+                  language=BRACE)
+    files = facts_of([ids, *passing, user], [], replace(PROFILE, language=BRACE), "app").files
+    assert files[-1].facts["names-mentioned"][0].names == frozenset({"one", "make"})
+
+
+def test_with_no_file_exporting_a_declaration_under_another_name_no_import_is_followed_for_the_names_mentioned(
+        monkeypatch):
+    def unread(*_):
+        raise AssertionError("an import was followed")
+
+    monkeypatch.setattr(facts, "_exported", unread)
+    user = source("modules/docs/domain/a.py", imp(1, "app.kernel.ids", "make"), named=frozenset({"make"}))
+    files = facts_of([source("kernel/ids.py", functions=(Function(1, "make"),)), user], [], PROFILE, "app").files
+    assert [f.facts["names-mentioned"][0].names for f in files] == [frozenset(), frozenset({"make"})]
+
+
 def near(path: str, *imports, **fields):
     """A test beside the code, at path below the app root, shown as app/<path>."""
     return replace(source(path, *imports, **fields), beside=True)
@@ -327,3 +424,58 @@ def test_a_test_beside_the_code_reaches_the_app_by_a_relative_import_read_from_i
     read = next(r for r in built.files if r.file is beside)
     assert [f.target for f in read.facts["import-into-app"]] == [("modules", "docs", "domain", "doc")]
     assert [f.target for f in read.facts["import-into-tests"]] == [("modules", "docs", "domain", "test_other")]
+
+
+def test_a_declaration_with_no_name_of_its_own_is_named_only_by_an_import_that_resolves_to_it():
+    anon = source("kernel/anon.ts", exported=(("default", "default"),), language=BRACE)
+    other = source("kernel/h.ts", exported=(("default", "default"),), language=BRACE)
+    user = source("modules/docs/domain/u.ts", imp(1, "app.kernel.anon", "default", language=BRACE),
+                  named=frozenset({"one", "default"}), language=BRACE)
+    files = facts_of([anon, other, user], [], replace(PROFILE, language=BRACE), "app").files
+    assert files[-1].facts["names-mentioned"][0].names == frozenset({"one", "default", "kernel/anon:default"})
+
+
+@pytest.mark.parametrize("barrel, imported, mentioned", [
+    pytest.param(relaying("kernel/index.ts", Import(1, ("p5",), ("S5",), True, 0, written="./p5",
+                                                   aliases=(("S5", "DEFAULT5"),))),
+                 "DEFAULT5", {"one", "S5"}, id="a name passed on under another reaches the declaration of its file"),
+    pytest.param(replace(relaying("kernel/index.ts", Import(1, ("p5",), ("S5",), True, 0, written="./p5",
+                                                           aliases=(("S5", "m5"),))), exported=(("build5", "m5"),)),
+                 "build5", {"one", "S5"}, id="an imported name exported under another"),
+])
+def test_a_name_passed_on_under_another_is_followed_to_the_declaration_it_names(barrel, imported, mentioned):
+    p5 = source("kernel/p5.ts", exported=(("other", "x"),), surface=(Surface("S5", True, False),), language=BRACE)
+    user = source("modules/docs/domain/u.ts", imp(1, "app.kernel", imported, language=BRACE), named=frozenset({"one"}),
+                  language=BRACE)
+    files = facts_of([p5, barrel, user], [], replace(PROFILE, language=BRACE), "app").files
+    assert files[-1].facts["names-mentioned"][0].names == frozenset(mentioned)
+
+
+def test_a_declaration_its_file_exports_only_under_another_name_is_reached_by_that_name_through_a_barrel():
+    ids = source("kernel/a.ts", exported=(("b", "a"),), surface=(Surface("a", True, False),), language=BRACE)
+    barrel = relaying("kernel/index.ts", Import(1, ("a",), ("b",), True, 0, written="./a", aliases=(("b", "c"),)))
+    user = source("modules/docs/domain/u.ts", imp(1, "app.kernel", "c", language=BRACE), language=BRACE)
+    files = facts_of([ids, barrel, user], [], replace(PROFILE, language=BRACE), "app").files
+    assert files[-1].facts["names-mentioned"][0].names == frozenset({"a"})
+
+
+PAGE = source("kernel/page.ts", exported=(("default", "default"),), language=BRACE)
+"""A file whose default export has no name of its own."""
+
+
+@pytest.mark.parametrize("files, imported, mentioned", [
+    pytest.param([PAGE], imp(1, "app.kernel.page", language=BRACE), {"kernel/page:default"},
+                 id="a file taken whole uses its default with no name of its own"),
+    pytest.param([source("kernel/plain.ts", exported=(("b", "a"),), language=BRACE)],
+                 imp(1, "app.kernel.plain", language=BRACE), set(), id="a file with no such default gives nothing"),
+    pytest.param([PAGE, source("kernel/index.ts", imp(1, "app.kernel.page", language=BRACE), language=BRACE)],
+                 imp(1, "app.kernel", "ns", language=BRACE), {"kernel/page:default"},
+                 id="through a file that takes it whole, by any import of that file"),
+    pytest.param([PAGE, source("kernel/index.ts", imp(1, "app.kernel.mid", language=BRACE), language=BRACE),
+                  source("kernel/mid.ts", imp(1, "app.kernel.page", language=BRACE), language=BRACE)],
+                 imp(1, "app.kernel", language=BRACE), {"kernel/page:default"}, id="however far"),
+])
+def test_a_file_taken_whole_uses_its_default_with_no_name_of_its_own(files, imported, mentioned):
+    user = source("modules/docs/domain/u.ts", imported, language=BRACE)
+    found = facts_of([*files, user], [], replace(PROFILE, language=BRACE), "app").files
+    assert found[-1].facts["names-mentioned"][0].names == frozenset(mentioned)

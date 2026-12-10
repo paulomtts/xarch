@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from xarch.modules.spec.domain.errors import InvalidArchitecture
-from xarch.modules.spec.domain.values import FILE_TYPES, FileType
+from xarch.modules.spec.domain.values import FILE_TYPES, FileType, Language
 
 FIELDS = ("fence", "comment")
 _ENDING = re.compile(r"\.[A-Za-z0-9]+")
@@ -45,3 +45,14 @@ def _file_type(ending: str, entry: Mapping[Any, Any], problems: list[str]) -> Fi
     empty = [field for field in FIELDS if field in entry and (not isinstance(entry[field], str) or not entry[field].strip())]
     problems += [f"{ending}.{field}: must be a non-empty string" for field in empty]
     return FileType(*(str(entry.get(field, "")) for field in FIELDS))
+
+
+def with_languages(types: Mapping[str, FileType], languages: Mapping[str, Language], app: str) -> dict[str, FileType]:
+    """The kinds of file the docs quote, those of the data file and then each ending of every language xarch ships but
+    the app's, named by that language and with its line comment marker; a language's ending takes the place of the
+    data file's."""
+    found = dict(types)
+    for language in languages.values():
+        if language.name != app:
+            found.update({ending: FileType(language.name, language.checked.comment) for ending in language.checked.extensions})
+    return found

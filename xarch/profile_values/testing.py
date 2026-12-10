@@ -30,8 +30,8 @@ class Framework:
 @dataclass(frozen=True)
 class Place:
     """Where a slot of a table form is among the arguments of its holder: the argument at position (from 0; None: none
-    is read by its position), else the one its keyword gives ("": none is read by a keyword); one of the two at
-    least."""
+    is read by its position; a call form's title and body may count from the end, -1 the last), else the one its
+    keyword gives ("": none is read by a keyword); one of the two at least."""
     position: int | None = None
     keyword: str = ""
 

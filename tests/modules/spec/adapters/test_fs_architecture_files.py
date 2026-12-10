@@ -18,7 +18,7 @@ def files() -> FsArchitectureFiles:
 
 def test_the_bundled_profiles_and_the_testing_presets_come_from_the_package_data():
     assert files().bundled() == ("cli", "web")
-    assert list(files().testing_presets()) == ["pytest"]
+    assert list(files().testing_presets()) == ["node-test", "pytest"]
     assert files().read(BUNDLED).source == "cli.yaml" and files().read(BUNDLED).document["name"] == "cli"
     assert "\nname: cli\n" in files().profile_text(BUNDLED)
     assert files().has_file(BUNDLED, "cli.md") and not files().has_file(BUNDLED, "nowhere.md")

@@ -53,8 +53,14 @@ and, all optional, the tokens of its code the checks and the docs need (empty: t
                    keyword given, its value as written, a non-empty string (keywords left out: however it is
                    written); {fields: <word>}, a keyword that marks every field, a name; or {type: <outside name>},
                    a wrapper type
+    names_files    whether a name an import takes from a module names the file of that name below the module's
+                   folder when there is one: true or false; optional, true when left out
+    structural     whether its types match by their shape and another file names a declaration only when its own
+                   file exports it: a port is then one its file makes public, and one the surface of a public
+                   declaration of its own file reaches is used when that declaration is; true or false; optional,
+                   false when left out
     importing      how a file imports a name from another file of the app: {dotted} stands for that file's dotted
-                   path, {name} for the name
+                   path, or {path} for its path from the importing file, {name} for the name
     writing        how a row of a table of cases is written, a map of one-line templates, each optional: call, a
                    row that is a call, {callee} standing for what it calls; keyword, a row call whose id a keyword
                    gives, {callee}, {keyword} and {text}; field, a literal row whose id a field gives, {field} and
@@ -104,7 +110,8 @@ from xarch.profile_values.language import (
 
 KEYS = ("title", "extensions", "package_files", "interface", "dynamic", "dynamic_attributes", "namespace", "cache", "standard", "name",
         "package", "member", "private", "special", "call", "nothing", "unannotated", "comments", "directives", "shebang",
-        "encoding", "branching", "importing", "supplies", "immutable", "branching_expressions", "writing", "worked")
+        "encoding", "branching", "importing", "supplies", "immutable", "branching_expressions", "writing", "worked",
+        "names_files", "structural")
 REQUIRED = ("title", "extensions", "namespace", "standard")
 JOINED = ("name", "package", "member")
 """The keys that say how an outside name is written: given together or not at all."""
@@ -126,7 +133,7 @@ NO_COMMENTS = "comments: needs one form at least"
 PARTIAL = "partial"
 """How the data file grades a fact its reader supplies only partly, with what it misses."""
 _FOLDER = re.compile(r"[A-Za-z0-9_.-]+")
-_IMPORTING = re.compile(r"(?=[^\n]*\{dotted\})(?=[^\n]*\{name\})[^\n]+")
+_IMPORTING = re.compile(r"(?=[^\n]*\{(?:dotted|path)\})(?=[^\n]*\{name\})[^\n]+")
 _MEMBER = re.compile(r"\S+")
 INTERFACE = "interface: each mark is {base: <outside name>} or {keyword: <word>}"
 """What the loader says of a value of `interface` that is not a list of marks, once for the key."""
@@ -206,13 +213,20 @@ def language_of(name: str, document: Any) -> Language:
     directives = _words(document, "directives", problems)
     branching = _words(document, "branching", problems)
     expressions = _words(document, "branching_expressions", problems)
-    importing = _text(document, "importing", "must be a line holding {dotted} and {name}", problems, _IMPORTING)
+    importing = _text(document, "importing", "must be a line holding {name} and one of {dotted} and {path}", problems,
+                      _IMPORTING)
     supplies = _supplies(document["supplies"], problems) if "supplies" in document else None
     if supplies is not None and package_files:
         supplies = (*supplies, Supply(PACKAGE_FACT, EXACT))
     immutable = _marks(document, problems, joins, namespace)
     writing = _writing(document, problems)
     worked = _worked(document, problems)
+    names_files = document.get("names_files", True)
+    if not isinstance(names_files, bool):
+        problems.append("names_files: must be true or false")
+    structural = document.get("structural", False)
+    if not isinstance(structural, bool):
+        problems.append("structural: must be true or false")
     if problems:
         raise InvalidArchitecture(source, problems)
     checked = CheckedLanguage(title=title, extensions=extensions or (), package_files=package_files,
@@ -222,7 +236,8 @@ def language_of(name: str, document: Any) -> Language:
                               shebang=tokens["shebang"], encoding=encoding, branching=branching, supplies=supplies,
                               importing=importing, immutable=immutable, branching_expressions=expressions,
                               names=names, package=package, member=member, unannotated=unannotated,
-                              writing=writing, worked=worked)
+                              writing=writing, worked=worked, names_files=names_files,
+                              structural=structural)
     return Language(name, checked, namespace, standard, cache, names)
 
 

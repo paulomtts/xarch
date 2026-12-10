@@ -3,10 +3,11 @@ the modules that wrap it."""
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 from xarch.modules.layout.adapters.fs_disk import FsDisk
 from xarch.modules.layout.adapters.spec_skeleton import SpecSkeleton as LayoutSkeleton
@@ -26,9 +27,13 @@ from xarch.modules.review.application.services.reviewing import ReviewService
 from xarch.modules.rules.adapters.fs_baseline import FsBaselines
 from xarch.modules.rules.adapters.fs_source_tree import FsSourceTree
 from xarch.modules.rules.adapters.layout_structure import LayoutStructure
+from xarch.modules.rules.adapters.read_cache import ReadCache
+from xarch.modules.rules.adapters.source_trees import LanguageReader, SourceTrees
 from xarch.modules.rules.adapters.spec_check_format import SpecCheckFormat
 from xarch.modules.rules.adapters.spec_profile import SpecProfiles
+from xarch.modules.rules.adapters.tree_sitter_source_tree import TreeSitterSourceTree
 from xarch.modules.rules.application.controller import ReaderController, RulesController
+from xarch.modules.rules.application.ports.source_tree import SourceTree
 from xarch.modules.rules.application.services.app_check import AppCheckService
 from xarch.modules.rules.application.services.asking import AskingService
 from xarch.modules.rules.application.services.examples import ExamplesService
@@ -58,6 +63,7 @@ from xarch.modules.spec.application.services.publishing import PublishingService
 from xarch.modules.spec.domain.values import Architecture
 from xarch.platform.data_files import DataFileReader, DataFileWriter
 from xarch.platform.filesystem import FileSystem
+from xarch.platform.jsonc import JsoncReader
 from xarch.platform.package_data import PackageData
 from xarch.platform.toml import TomlReader
 from xarch.platform.typesafe import URL, TypeSafe
@@ -66,11 +72,23 @@ from xarch.platform.yaml_writer import YamlWriter
 BUNDLED = PackageData("xarch", "architectures")
 """Where the bundled profiles, their files and the testing presets ship."""
 
-READER = FsSourceTree
-"""The reader of the checked source, the one language xarch reads today (its own docstring says which), built once
-when the app starts, before any command chooses a profile. A second language needs a reader of its own, and the
-checks of rules and spec's example reading would then take a reader per language, built here, and pick one by the
-language the profile names."""
+def _fs_source_tree(fs: FileSystem, reads: ReadCache) -> LanguageReader:
+    """The reader built on the standard library's own parser."""
+    return FsSourceTree(fs, reads)
+
+
+def _tree_sitter_source_tree(fs: FileSystem, reads: ReadCache,
+                             grammars: Callable[[], tuple[Any, Any]] | None = None) -> LanguageReader:
+    """The reader that reads the project's settings files too, handed the reader of JSONC they are written in, with
+    the parsers grammars builds (None: its own, from the extra)."""
+    return TreeSitterSourceTree(fs, reads, JsoncReader(), grammars)
+
+
+READERS: dict[str, Callable[[FileSystem, ReadCache], LanguageReader]] = {
+    FsSourceTree.LANGUAGE: _fs_source_tree, TreeSitterSourceTree.LANGUAGE: _tree_sitter_source_tree}
+"""How the reader of each language xarch reads is built, by the language its own LANGUAGE names, over a file system
+and the cache its reads are kept in. A profile's language chooses among them; a second language needs only its
+reader's builder here."""
 RUNTIME = InterpreterRuntime
 """What that language says of itself (its standard library, reserved words and the names it binds before any code),
 as the interpreter running xarch says it, for a language whose data file gives `standard: interpreter`; a language
@@ -94,12 +112,19 @@ class _Controllers:
     review: ReviewController
 
 
-def _build_reader(tree: FsSourceTree) -> ReaderController:
+def _trees(fs: FileSystem, cache: Path | None) -> SourceTrees:
+    """A reader per language xarch reads, built over one file system, each reader keeping what it read in cache
+    (None: nothing)."""
+    reads = ReadCache(fs, cache, CODE)
+    return SourceTrees(fs, {language: build(fs, reads) for language, build in READERS.items()})
+
+
+def _build_reader(tree: SourceTree) -> ReaderController:
     """The reader of the app's language, which needs no profile: spec reads its examples with it, as its ExampleReader."""
     return ReaderController(SourceReadService(tree))
 
 
-def _build_spec(fs: FileSystem, tree: FsSourceTree) -> SpecController:
+def _build_spec(fs: FileSystem, tree: SourceTree) -> SpecController:
     """Spec, whose examples the reader of tree reads."""
     files = FsArchitectureFiles(fs, DataFileReader(), BUNDLED)
     architectures = ArchitectureService(files, RUNTIME(), _build_reader(tree))
@@ -115,7 +140,7 @@ def _build_spec(fs: FileSystem, tree: FsSourceTree) -> SpecController:
 
 def _build_architectures(fs: FileSystem | None = None) -> ArchitectureService:
     fs = fs or FileSystem()
-    return ArchitectureService(FsArchitectureFiles(fs, DataFileReader(), BUNDLED), RUNTIME(), _build_reader(READER(fs)))
+    return ArchitectureService(FsArchitectureFiles(fs, DataFileReader(), BUNDLED), RUNTIME(), _build_reader(_trees(fs, None)))
 
 
 def load_architecture(location: str | Path) -> Architecture:
@@ -123,7 +148,7 @@ def load_architecture(location: str | Path) -> Architecture:
     return _build_architectures().load(location)
 
 
-def _build_rules(tree: FsSourceTree, spec: SpecController, layout: LayoutController) -> RulesController:
+def _build_rules(tree: SourceTree, spec: SpecController, layout: LayoutController) -> RulesController:
     profiles = SpecProfiles(spec)
     source = SourceCheckService(tree, profiles)
     explaining = ExplainingService(profiles, SpecCheckFormat(spec))
@@ -186,7 +211,7 @@ def build_controllers(environment: Mapping[str, str] | None = None, url: str = U
 folder is read from it when the controllers are built."""
     environment = os.environ if environment is None else environment
     fs = FileSystem()
-    tree = READER(fs, _cache(environment), CODE)
+    tree = _trees(fs, _cache(environment))
     spec = _build_spec(fs, tree)
     layout = _build_layout(fs, spec)
     rules = _build_rules(tree, spec, layout)

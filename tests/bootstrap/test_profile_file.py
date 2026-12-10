@@ -96,7 +96,8 @@ def test_a_preset_that_does_not_exist_is_refused_listing_the_ones_that_do(tmp_pa
     with pytest.raises(InvalidArchitecture) as caught:
         load_architecture(profile_in(tmp_path, PROFILE.replace("testing: pytest", "testing: rspec")))
     assert caught.value.problems == (
-        f"{tmp_path / 'small.yaml'}: testing: no preset 'rspec': use pytest, or write the map {{files, declared}}",)
+        f"{tmp_path / 'small.yaml'}: testing: no preset 'rspec': use node-test, pytest, or write the map "
+        "{files, declared}",)
 
 
 MAPPED = PROFILE.replace("testing: pytest", "testing: {preset: pytest}")
@@ -126,7 +127,8 @@ def test_a_map_naming_a_preset_that_does_not_exist_is_refused_at_its_preset(tmp_
     with pytest.raises(InvalidArchitecture) as caught:
         load_architecture(profile_in(tmp_path, PROFILE.replace("testing: pytest", "testing: {preset: rspec}")))
     assert caught.value.problems == (
-        f"{tmp_path / 'small.yaml'}: testing.preset: no preset 'rspec': use pytest, or write the map {{files, declared}}",)
+        f"{tmp_path / 'small.yaml'}: testing.preset: no preset 'rspec': use node-test, pytest, or write the map "
+        "{files, declared}",)
 
 
 def test_a_version_line_is_refused_as_an_unknown_key(tmp_path):

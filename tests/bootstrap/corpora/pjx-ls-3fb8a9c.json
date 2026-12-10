@@ -1,0 +1,13 @@
+{
+"findings": [
+["V", "never-use", "src/core/manifest-session.ts", 89, "core/ may not use globalThis#Date.now (parts.core.uses.never)", "do what needs globalThis#Date.now outside core/, and hand core/ the result"],
+["V", "never-use", "src/core/manifest-session.ts", 92, "core/ may not use globalThis#Date.now (parts.core.uses.never)", "do what needs globalThis#Date.now outside core/, and hand core/ the result"],
+["V", "tiers", "test/architecture.test.ts", 0, "lies in no tier: no part's folder and no tier's `folder` is mirrored here", "move it to the folder that mirrors its subject's path in the app, or into a tier's `folder`"],
+["W", "dead-code", "src/core/block-opener.ts", 32, "strayBraceAfterBlockOpener is public, but no other file of the app names it: only the tests, or nothing, use it (guards.dead-code.tests_only)", "delete strayBraceAfterBlockOpener and what tests it alone, or make it private when its own file uses it, or use it where the app needs it"],
+["W", "dead-code", "src/extension.ts", 34, "deactivate is public, but no other file of the app names it: only the tests, or nothing, use it (guards.dead-code.tests_only)", "delete deactivate and what tests it alone, or make it private when its own file uses it, or use it where the app needs it"]
+],
+"dynamic": ["test/grammar/tokenize.ts:7"],
+"approximate": [],
+"unresolved": [],
+"ungoverned": []
+}

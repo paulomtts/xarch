@@ -90,6 +90,12 @@ def test_an_import_of_a_name_the_file_never_mentions_is_a_re_export_and_no_use()
         "users share (parts.kernel.shared)"]
 
 
+def test_a_name_imported_through_a_relative_import_is_used_by_the_importing_file():
+    users = [source("modules/rules/domain/values.py", imp(1, "kernel.violations", "Weak", up=3)),
+             source("web/report.py", imp(1, "kernel.violations", "Weak", up=1))]
+    assert problems(WEAK, *users) == []
+
+
 def test_a_name_imported_through_a_re_export_is_used_by_whoever_imports_it_from_there():
     passing = source("modules/rules/domain/values.py", imp(1, "app.kernel.violations", "Weak"),
                      unmentioned=frozenset({(1, "Weak")}))

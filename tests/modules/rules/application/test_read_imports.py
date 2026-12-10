@@ -21,12 +21,12 @@ READS = {"two imports": IMPORTS, "broken": SourceFile("", (), (), error=Unparsab
 ])
 def test_read_imports(given, when, then):
     tree = FakeSourceTree(Path("/src/app"), {}, parsed=given)
-    assert ReaderController(SourceReadService(tree)).imports(when) == then
+    assert ReaderController(SourceReadService(tree)).imports(when, "pascal") == then
 
 
 def test_where_the_comments_of_a_text_lie_come_back_in_order_or_where_and_why_it_does_not_parse():
     noted = SourceFile("", (), (), comments=(Comment(1, "# why", 7, 12), Comment(3, "# how", 4, 9)))
     tree = FakeSourceTree(Path("/src/app"), {}, parsed={"noted": noted, **READS})
     reader = ReaderController(SourceReadService(tree))
-    assert reader.comments("noted") == (CommentSpan(1, 7, 12), CommentSpan(3, 4, 9))
-    assert reader.comments("broken") == Unparsable(3, "invalid syntax")
+    assert reader.comments("noted", "pascal") == (CommentSpan(1, 7, 12), CommentSpan(3, 4, 9))
+    assert reader.comments("broken", "pascal") == Unparsable(3, "invalid syntax")

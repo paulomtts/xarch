@@ -5,6 +5,112 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-10
+
+### Breaking changes
+
+- `shared` reads a relative import (`from ..kernel.ids import make`) from the importing file's folder. Before, `xarch
+  check` stopped with a `TypeError` on the first relative import of a file `shared` reads, so a project with `shared`
+  on and a relative import got no report at all. Now the check runs, and a relative import that breaks a part's
+  `shared` rule is reported as a `shared` violation: on an unchanged codebase, findings can appear where the run
+  used to fail. A project with no relative import, or with `shared` off, sees no change.
+- The JSON document of `xarch check` has a new key, `enforcement.entry_points` (always present, empty without
+  `guards.dead-code.entry_points`), and each `enforcement.unresolved` item a new field, `why` (`null` for every
+  Python import). A consumer that refuses unknown keys must accept them.
+
+Every other change in this release acts only on TypeScript or on keys a profile must write to use them: under
+`language: python` with no new key written, no other finding appears or disappears.
+
+### Added
+
+- The reader of a profile's language is handed the language's name and the names it binds without an import (from its
+  data file's `standard.builtins`, or the interpreter), so that a language whose reader cannot ask its own runtime
+  reads them too. Python's reader reads its own, and nothing it finds changes.
+- A test form's `title` and `body` take a negative `position`, counted from the end (`body: {position: -1}`).
+- A language's `importing` may write `{path}`, the imported file's path from the importing one, instead of `{dotted}`;
+  its other text is kept as written, braces included.
+- `language: typescript`: a reader of `.ts`, `.tsx`, `.mts` and `.cts` files built on tree-sitter, installed with the
+  extra `xarch[typescript]`; without the extra a TypeScript profile is refused, saying how to install it. It follows
+  imports through tsconfig `extends`, `baseUrl` and `paths` and package.json `imports` and self-reference, and lists
+  every import it cannot follow as tsc would as `unresolved`.
+- An import carries the field `unresolved` when its reader could not follow it, a filter a check may keep or skip;
+  `imports.libraries` skips such an import, which names no package and is listed in the enforcement section instead.
+  Python's reader marks only a relative import it cannot follow as unresolved, so no Python finding changes.
+- The fact `names-mentioned` of a file of the app also holds each declaration of the app the file imports by a name
+  its own file exports it under other than its own (TypeScript's `export default function a`, `export { a as b }`),
+  by its own name, followed through any file of the app that passes it on, an index file or not, by name or with
+  every name of a module (an `export * from "./a"` barrel, which the TypeScript reader marks as withholding
+  `default`, so a default export is not passed on through it, as tsc does not; a default with no name of its own,
+  `export default {...}` or `export default class {}`, is named only by an import that resolves to it, through
+  barrels too, or by an import that takes its file whole (`import * as m`, `await import("./m")`, `require`,
+  `export * as ns from`, and however far through a file that does), never by another file spelling `default` or
+  importing another file's default; a name passed on or
+  exported under another (`export { S5 as DEFAULT5 } from "./p5"`, `import { make3 as m3 }` then
+  `export { m3 as build3 }`) is followed to the declaration it names; a declaration of the barrel's own
+  of that name shadows the name, as in tsc, so `import { b } from "./all"` names `all.ts`'s own `b`, not an `a`
+  that `a.ts` exports as `b`), so `dead-code.tests_only` no longer lists such a declaration; `import-to-definition` still follows only package files, as before. Python's reader
+  writes no such export, so no Python finding changes.
+- `testing: node-test`, a preset for Node's own test runner.
+- A language's data file may say `names_files: false`, that a name an import takes is never a file of the module's
+  folder, as TypeScript's does: `import { a } from "./core"` takes a from `core/index.ts` though `core/a.ts` exists.
+  Left out it is true, as Python's `from m import n` imports `m/n.py`, so no Python finding changes.
+- A language's data file may say `structural: true`, that its types match by their shape and another file names a
+  declaration only when its own file exports it, as TypeScript's does. `dead-code` then takes as a port only an
+  interface its file exports, and a port, and for `tests_only` an interface or object type, is used too when the surface
+  of a public declaration of its own file reaches it (a parameter, a return type, a property of an exported type, a type
+  parameter's constraint or default, a protected or static member, an arrow a public field holds, a method of an
+  exported object literal, an ambient declaration, the type arguments of a call or a `new` an exported const holds, what
+  an exported default expression satisfies, a conditional or mapped type, an exported member of a namespace; never a
+  body), and that declaration is itself used: another file of the app names it, by any name it is exported under,
+  through barrels, the default included (the port's own file, package files and, for ports, the wiring aside), or
+  `guards.dead-code.entry_points` lists it (an entry leads on to what its surface reaches; an entry that names an
+  interface or object type itself accepts it for `tests_only`, as it accepts a function, and never excuses a port
+  from the ports check). So another file that passes an object literal uses it without naming it,
+  while an exported `Clock` that only an exported `const SYSTEM: Clock` nothing uses refers to is reported, and a chain
+  of such types that nothing uses is reported whole, in one run. A test naming the declaration does not count, nor does
+  an entry of `known`. The reader says only what each declaration of the top level refers to (`SourceFile.surface`); the
+  engine works out what that reaches once per file, each declaration's references read once, so a file of 3000
+  interfaces that all refer to each other costs as much as one that refers to nothing. The filter `surfaced` says a
+  class the surface of its file reaches from a public declaration that is no shape, or from a public shape it does not
+  reach back. Left out it is false, and Python's reader says no surface, so no Python finding changes.
+- `guards.dead-code.entry_points: [<file>:<name>, ...]`, the public names something outside the app calls (a
+  framework or a host that runs it, such as an editor calling an extension's `deactivate`), which `tests_only` no
+  longer lists though no test names them; every `xarch check` names each in its enforcement section
+  (`entry_points:`, and `entry_points` in the JSON document), `profile check` lists an entry the compared profile does
+  not hold as looser, and an entry whose file defines no such public class or top-level function, or whose name
+  another file of the app names, is listed as `weak`, as is one, here and in `known`, that the surface of what its
+  file exports that another file names reaches, which says so (where it said another file names it, or the app
+  calls it). It needs `tests_only: true`, and a name may not be in it and in
+  `known` both. What `known` means is unchanged.
+- A key that reads a keyword argument (`title`, `body` or a row `id` by `keyword`, a mock spec by `keyword`) needs
+  `call.keywords`, and is refused at that entry under a language whose reader does not supply it, such as TypeScript;
+  Python supplies it, so no Python profile changes. `profile explain testing.preset` names in its example a preset
+  that loads under the language.
+
+### Changed
+
+- The README installs xarch from PyPI (`uv tool install xarch`, `uv tool install 'xarch[typescript]'`), where it
+  said xarch was not on PyPI and installed it from the repository.
+- `file_types.yaml` no longer lists `.ts`: TypeScript's own data file names it, so the docs of a Python app still fence
+  a quoted `.ts` file as `typescript`.
+
+### Fixed
+
+- A relative import that takes a module whole (`names` none) is read from the importing file's folder, as one that takes
+  names is; no reader of Python writes one, so no Python finding changes.
+- A TypeScript settings file that cannot be followed (a tsconfig of the `extends` chain or the nearest package.json
+  that does not parse as JSONC, holds what tsc does not read, is not found, or makes a cycle) is named: each import it
+  leaves unresolved says, after its module, which file and why (`... names no file of the app: the settings that
+  govern its file cannot be followed: tsconfig.json does not parse as JSONC: ...`), and the JSON document's
+  `unresolved` items carry it as `why`, `null` for an import whose reader says no more, as Python's never does.
+- A TypeScript relative import that finds no file is named by what it writes: its `..` steps are taken where they are
+  written (`./a/../b` is `b`, and `../x/../../b` climbs two folders to `b`, where both read as `a.b` and `x.b`), and a
+  compiled ending is read as the file it stands for (`./gone.js` is `gone`, as a `./config.js` found is `config`),
+  a declaration file's as the module it declares (`./gone.d.ts` is `gone`, where it read as `gone.d`), any other
+  ending kept.
+- `shared` no longer stops with an error on a relative import (`from ..kernel.ids import make`, or TypeScript's
+  `import { a } from "../core/a.ts"`): it reads the import from the importing file's folder, as the other checks do.
+
 ## [0.4.1] - 2026-12-09
 
 ### Added
@@ -967,6 +1073,7 @@ The first release.
 - Languages other than Python.
 - A stable check vocabulary: the words a profile's checks are written in may change.
 
+[0.5.0]: https://github.com/paulomtts/xarch/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/paulomtts/xarch/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/paulomtts/xarch/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/paulomtts/xarch/compare/v0.2.0...v0.3.0

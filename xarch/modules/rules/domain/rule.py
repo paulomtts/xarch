@@ -116,11 +116,14 @@ class Rule:
 
     A rule of reach also says how it reaches: the kinds of fact that link a file to what it reaches (links) and the
     conditions a link passes (via); for MUST_BE_REACHED, the files the reach starts from (roots), the kinds of fact
-    through which a declaration reached already reaches further (spread), and whether a declaration is reached only
-    from a root other than its own file (elsewhere). A link reaches the declarations it names (the names it mentions,
-    for a fact that has them) or the file it leads to (what it reaches). A rule that counts (AT_MOST, AT_LEAST) says how
-    many facts a file keeps at most or at least (count), and which files it counts together (per, one of PER); a rule
-    under UNIQUE says the field it compares (field) and which files it compares together (per).
+    through which a declaration reached already reaches further (spread), and whether a declaration is reached only from
+    a root other than its own file (elsewhere), and whether a declaration is also reached through the surface of its own
+    file (surfaces; see SourceFile.surface): when the surface of a public declaration of its file that is reached so, or
+    that one of entries (`<file below the root>:<name>`) names, reaches it, however far (an entry's own declaration is
+    not reached by being named so). A link reaches the declarations it names (the names it mentions, for a fact that has
+    them) or the file it leads to (what it reaches). A rule that counts (AT_MOST, AT_LEAST) says how many facts a file
+    keeps at most or at least (count), and which files it counts together (per, one of PER); a rule under UNIQUE says
+    the field it compares (field) and which files it compares together (per).
 
     A rule that names a word of no slot, or one that does not apply to what the slot reads, is refused (RuleRefused),
     with every problem at once."""
@@ -139,6 +142,8 @@ class Rule:
     roots: Scope | None = None
     spread: tuple[str, ...] = ()
     elsewhere: bool = False
+    surfaces: bool = False
+    entries: tuple[str, ...] = ()
     count: int = 0
     per: str = PER_FILE
     field: str = ""
@@ -618,7 +623,14 @@ class Defined:
     each base as a dotted path: through the import that binds it, a class of its own file below that root, else its
     name alone; and the names each package file of the app, by its steps below the root, takes by an import of the
     app and so passes on, each by the name it binds, with the module below the root it takes it from and the name it
-    takes there."""
+    takes there; and the declarations each file of the app exports under another name than its own, by its steps
+    below the root, each by the name exported (see SourceFile.exported); the modules below the root each file of the
+    app passes every name of on (an import of every name a module makes public), in order, each with the names that
+    import withholds and so does not pass on; and the names each file of the app, a package file or not, passes on
+    by name, as passed holds them (relayed), which only names-mentioned follows: import-to-definition follows passed,
+    through package files alone; and the names each file of the app exports a declaration of its own under, by its
+    own name, as its surface says (own), which shadow the names it passes on; and the modules below the root each file
+    of the app takes whole (whole), whose declarations with no name of their own its users then use."""
     root: str
     classes: dict[tuple[str, ...], Place | None]
     functions: dict[tuple[str, ...], frozenset[str]]
@@ -626,6 +638,11 @@ class Defined:
     records: frozenset[tuple[str, ...]] = frozenset()
     bases: dict[tuple[str, ...], tuple[tuple[str, ...], ...]] = field(default_factory=dict)
     passed: dict[tuple[str, ...], dict[str, tuple[tuple[str, ...], str]]] = field(default_factory=dict)
+    exported: dict[tuple[str, ...], dict[str, str]] = field(default_factory=dict)
+    every: dict[tuple[str, ...], tuple[tuple[tuple[str, ...], frozenset[str]], ...]] = field(default_factory=dict)
+    relayed: dict[tuple[str, ...], dict[str, tuple[tuple[str, ...], str]]] = field(default_factory=dict)
+    own: dict[tuple[str, ...], frozenset[str]] = field(default_factory=dict)
+    whole: dict[tuple[str, ...], tuple[tuple[str, ...], ...]] = field(default_factory=dict)
 
 
 class Found(NamedTuple):

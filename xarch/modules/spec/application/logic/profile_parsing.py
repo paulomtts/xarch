@@ -943,7 +943,7 @@ def _dead_code(spec: Any, fakes: Fakes | None, where: str, problems: list[str],
         spec = {}
     if not isinstance(spec, Mapping):
         problems.append(f"{where}: must be a mapping {{untested: true|false, tests_only: true|false, known: "
-                        "[<file>:<name>, ...]}, or {}")
+                        "[<file>:<name>, ...], entry_points: [<file>:<name>, ...]}, or {}")
         return None
     count = len(problems)
     problems += ck.unknown_keys(spec, names_of(DEAD_CODE), where, DEAD_CODE)
@@ -954,21 +954,27 @@ def _dead_code(spec: Any, fakes: Fakes | None, where: str, problems: list[str],
     if not isinstance(tests_only, bool):
         problems.append(f"{where}.tests_only: must be true or false")
     known = _known(spec["known"], tests_only is True, f"{where}.known", problems, language) if "known" in spec else ()
+    entry_points = _known(spec["entry_points"], tests_only is True, f"{where}.entry_points", problems, language,
+                          "called from outside the app") if "entry_points" in spec else ()
+    problems += [f"{where}.entry_points: {entry!r} is listed by {where}.known too: a name is either only the tests' "
+                 "or called from outside the app" for entry in entry_points if entry in known]
     if len(problems) != count:
         return None
     if fakes is None:
         problems.append(f"{where}: needs `fakes`: it reads the {language.interface_name}s of the parts `fakes.for` "
                         "names and the classes in `fakes.folder`")
         return None
-    return DeadCode(untested, tests_only, known)
+    return DeadCode(untested, tests_only, known, entry_points)
 
 
-def _known(value: Any, tests_only: bool, where: str, problems: list[str], language: Language) -> tuple[str, ...]:
-    """The public names tests_only accepts as only the tests', each `<file below the app>:<name>`, each once."""
+def _known(value: Any, tests_only: bool, where: str, problems: list[str], language: Language,
+           accepted: str = "only the tests'") -> tuple[str, ...]:
+    """The public names tests_only accepts as only the tests', or as what accepted says, each `<file below the
+    app>:<name>`, each once."""
     example = f"documents/rules{language.checked.extension}:clean"
     if not tests_only:
-        problems.append(f"{where}: needs `tests_only: true`: it names the public names that check accepts as only the "
-                        "tests'")
+        problems.append(f"{where}: needs `tests_only: true`: it names the public names that check accepts as "
+                        f"{accepted}")
         return ()
     if not isinstance(value, list):
         problems.append(f"{where}: must be a list of <file below the app>:<name>, such as [{example}]")

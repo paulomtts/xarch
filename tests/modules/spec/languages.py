@@ -21,8 +21,8 @@ from xarch.profile_values.capabilities import EXACT, FACTS, Supply
 def named(language: Language, standard: frozenset[str], bound: frozenset[str], reserved: frozenset[str]) -> Language:
     """The language with the names of its standard library, the names it binds without an import and its reserved
     words, the standard modules the reader is handed being its standard names, as spec's service fills them."""
-    return replace(language, checked=replace(language.checked, standard_modules=standard), standard_names=standard,
-                   builtin_names=bound, reserved_names=reserved)
+    checked = replace(language.checked, standard_modules=standard, name=language.name, predefined=bound)
+    return replace(language, checked=checked, standard_names=standard, builtin_names=bound, reserved_names=reserved)
 
 
 PYTHON_DOCUMENT = yaml.safe_load(resources.files("xarch").joinpath("architectures", "presets", "language", "python.yaml")

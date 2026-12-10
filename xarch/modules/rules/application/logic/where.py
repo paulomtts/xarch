@@ -105,7 +105,7 @@ def _app(profile: Profile, found: Resolved, app: str, tests: str) -> Placed:
         targets_phrase(targets, folders, profile.words()),
         None if profile.imports_libraries is None else profile.imports_libraries.get(part, ()),
         tuple(outside_text(n, profile.language.member) for n in profile.uses_never.get(part, ())), tier,
-        f"{tests}/{'/'.join(folder)}/".replace("//", "/") if tier else "", name if tier else "",
+        "/".join((tests, *(step for step in folder if step))) + "/" if tier else "", name if tier else "",
         info.untested if info and tier is None else "")
 
 

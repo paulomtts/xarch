@@ -529,13 +529,15 @@ def _counted(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
-def _place(value: Any, where: str, problems: list[str], language: Language) -> Place | None:
+def _place(value: Any, where: str, problems: list[str], language: Language, signed: bool = False) -> Place | None:
     """A place among the holder's arguments: {position, keyword}, at least one of them given, and each one given a
-    value of its own (null is none)."""
+    value of its own (null is none); signed lets a position count from the end (-1 the last), true and false never
+    being positions."""
     position = value.get("position") if isinstance(value, Mapping) else None
     keyword = value.get("keyword") if isinstance(value, Mapping) else None
     if not (isinstance(value, Mapping) and set(value) <= {"position", "keyword"} and value
-            and ("position" not in value or _counted(position))
+            and ("position" not in value or _counted(position)
+                 or (signed and isinstance(position, int) and not isinstance(position, bool)))
             and ("keyword" not in value or (isinstance(keyword, str) and names.is_name(keyword, language.names)))):
         problems.append(f"{where}: {PLACE}")
         return None
@@ -773,8 +775,8 @@ def _call_form(entry: Mapping[Any, Any], where: str, problems: list[str], langua
     if entry["call"] == []:
         problems.append(f"{where}.call: must list at least one callee")
     calls = outside_names(entry["call"], f"{where}.call", problems, language, 1) if entry["call"] != [] else None
-    title = _place(entry["title"], f"{where}.title", problems, language) if "title" in entry else None
-    body = _place(entry["body"], f"{where}.body", problems, language) if "body" in entry else None
+    title = _place(entry["title"], f"{where}.title", problems, language, signed=True) if "title" in entry else None
+    body = _place(entry["body"], f"{where}.body", problems, language, signed=True) if "body" in entry else None
     if len(problems) != count or calls is None or title is None or body is None:
         return None
     return TestForm(call=calls, title=title, body=body)

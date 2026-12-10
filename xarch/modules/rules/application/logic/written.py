@@ -72,11 +72,12 @@ def check_of(rule: Rule, member: str, flagged: tuple[tuple[str, str], ...] = (),
                         clean)
 
 
-def _tokens_filled(text: str, language: CheckedLanguage) -> str:
+def _tokens_filled(text: str, language: CheckedLanguage, path: str = "") -> str:
     """The text with the tokens of the language filled in: `%extension%`, `%comment%`, `%import <dotted> <name>%`, a
     line that imports name from the file of the app that dotted names, as the language's importing says, and each
     token of _WORKED, as the language's worked template of that name writes it (each left as written when the language
-    does not say)."""
+    does not say). path is the example file's own path below the app, which {path} of the importing template is
+    written from."""
     text = text.replace("%extension%", language.extension).replace("%comment%", language.comment)
     for template, placeholders in _WORKED.items():
         form = getattr(language.worked, template)
@@ -86,7 +87,24 @@ def _tokens_filled(text: str, language: CheckedLanguage) -> str:
                              text)
     if not language.importing:
         return text
-    return _IMPORT.sub(lambda found: language.importing.format(dotted=found["dotted"], name=found["name"]), text)
+    return _IMPORT.sub(
+        lambda found: _fill(language.importing, {"dotted": found["dotted"], "name": found["name"],
+                                                 "path": _path_between(path, found["dotted"], language.extension)}),
+        text)
+
+
+def _path_between(path: str, dotted: str, extension: str) -> str:
+    """The path of the file that dotted names, from the file at path: its first step (the app) dropped, `./` when it
+    lies in the file's own folder or below it, else one `../` per folder climbed, then its remaining steps joined by `/`
+    and the extension."""
+    folder = path.split("/")[:-1]
+    steps = dotted.split(".")[1:]
+    above = steps[:-1]
+    common = 0
+    while common < min(len(folder), len(above)) and folder[common] == above[common]:
+        common += 1
+    climbed = len(folder) - common
+    return ("../" * climbed if climbed else "./") + "/".join(steps[common:]) + extension
 
 
 def _fill(template: str, values: Mapping[str, str]) -> str:
@@ -95,7 +113,11 @@ def _fill(template: str, values: Mapping[str, str]) -> str:
 
 
 def _filled(files: tuple[tuple[str, str], ...], language: CheckedLanguage) -> tuple[tuple[str, str], ...]:
-    return tuple((_tokens_filled(path, language), _tokens_filled(code, language)) for path, code in files)
+    filled = []
+    for path, code in files:
+        own = _tokens_filled(path, language)
+        filled.append((own, _tokens_filled(code, language, own)))
+    return tuple(filled)
 
 
 def _target(match: Match, member: str, words: Mapping[str, str]) -> WrittenTarget:

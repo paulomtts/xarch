@@ -5,8 +5,8 @@ contract's own.
     At    a place in a file, as the enforcement section names a skip or a dynamic import; the command line shows it
     Unresolved an import the reader could not follow, as the enforcement section lists it; the command line shows it
     Weak  a check met to the letter only, which the enforcement section lists and the command line shows
-    KnownName a public name only the tests use that the profile accepts, which the enforcement section names and the
-          command line shows
+    KnownName a public name no other file of the app names that the profile accepts, as only the tests' or as called
+          from outside the app, which the enforcement section names and the command line shows
     Translation a pair of classes no-twins accepts as a translation, which the enforcement section names and the
           command line shows
     Slot  a slot of a check as a profile writes it, which `profile explain checks` shows
@@ -49,11 +49,13 @@ class At:
 @dataclass(frozen=True)
 class Unresolved:
     """An import of a file read that names a place of the app (relative, or by an alias the project maps) the reader
-    found no file or folder for: how the file is shown, the import's first line, and the module as the source writes
-    it."""
+    found no file or folder for: how the file is shown, the import's first line, the module as the source writes
+    it, and why the reader could not follow it when its reader says more than that it found no file (see
+    Import.why)."""
     file: str
     line: int
     written: str
+    why: str = ""
 
 
 @dataclass(frozen=True)
@@ -70,8 +72,9 @@ class Weak:
 
 @dataclass(frozen=True)
 class KnownName:
-    """A public name only the tests use that the profile accepts as such (guards.dead-code.known): the file defining
-    it, as shown, its line, and the name."""
+    """A public name no other file of the app names that the profile accepts: as only the tests'
+    (guards.dead-code.known), or as called from outside the app (guards.dead-code.entry_points); the file defining it,
+    as shown, its line, and the name."""
     file: str
     line: int
     name: str

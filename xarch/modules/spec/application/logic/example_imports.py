@@ -76,8 +76,9 @@ def _targets(imports: Iterable[Import], folder: tuple[str, ...],
     """(as shown, as checked, the name imported from it): the path below the root package of everything the code
     imports from it, folder being the example's own folder.
 
-    Importing names from m may import a module of that name, so a name is checked as part of the path when m is no
-    part, or a part's own folder; it is shown only when m is no part. The name is the one imported when it is not
+    Importing names from m may import a module of that name, when the language says an imported name may name a file
+    (names_files), so a name is then checked as part of the path when m is no part, or a part's own folder; it is
+    shown only when m is no part. The name is the one imported when it is not
     checked as part of the path, else None: what is imported is the whole of the path.
     """
     for imp in imports:
@@ -86,7 +87,7 @@ def _targets(imports: Iterable[Import], folder: tuple[str, ...],
                 yield base, base, None
                 continue
             place = architecture.place_of(base)
-            steps = base if imp.every or place.sub else base + (name,)
+            steps = base if imp.every or place.sub or not architecture.language.checked.names_files else base + (name,)
             yield (base if place.part is not None else steps), steps, name if steps == base else None
 
 

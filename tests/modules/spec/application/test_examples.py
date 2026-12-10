@@ -4,6 +4,8 @@ the reader reads them, and where its comments lie as the reader finds them; a pr
 with why."""
 import pytest
 
+from tests.fakes.architecture_files import FakeArchitectureFiles
+from tests.fakes.example_reader import FakeExampleReader
 from tests.modules.spec.application.builders import BASE, spec_controller
 from xarch.kernel.source import CommentSpan, Import, Unparsable
 from xarch.modules.spec.contract import ExampleFile, ExamplesRead, ProfileRefused
@@ -39,3 +41,24 @@ def test_each_example_comes_with_where_its_comments_lie_and_one_that_does_not_pa
     assert isinstance(found, ExamplesRead)
     assert [(item.path, item.comments) for item in found.clean + found.flagged] == [
         ("core/rules.py", (CommentSpan(1, 16, 21),)), ("api/route.py", ()), ("core/handler.py", ())]
+
+
+def test_each_example_is_read_by_the_reader_of_the_language_the_profile_names():
+    reader = FakeExampleReader()
+    spec, _ = spec_controller(files={"mine.yaml": MINE}, texts=FILES, reader=reader)
+    assert isinstance(spec.examples("mine.yaml"), ExamplesRead)
+    assert reader.languages == ["python"] * 6
+
+
+def test_the_profile_is_read_once_for_its_examples(monkeypatch):
+    read = FakeArchitectureFiles.read
+    locations: list[str] = []
+
+    def counted(self, source):
+        locations.append(source.location)
+        return read(self, source)
+
+    monkeypatch.setattr(FakeArchitectureFiles, "read", counted)
+    spec, _ = spec_controller(files={"mine.yaml": MINE}, texts=FILES)
+    assert isinstance(spec.examples("mine.yaml"), ExamplesRead)
+    assert locations.count("mine.yaml") == 1

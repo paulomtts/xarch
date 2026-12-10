@@ -1071,20 +1071,42 @@ keys:
   testing.declared[].title:
     meaning: where the title of a test a call declares is
     accepts: >-
-      {position: <n>, keyword: <name>} of the call's arguments, at least one of them; needed with call, refused with
-      function
+      {position: <n>, keyword: <name>} of the call's arguments, at least one of them (n may be negative, counted from
+      the end); needed with call, refused with function
     example: |
       testing:
         files: [check_*%extension%]
         declared:
           - call: [checks.test]
             title: {position: 0}
+            body: {position: 1}
+  testing.declared[].title.position:
+    meaning: the title of the test is the argument at a place
+    accepts: "a whole number: the place of the argument from 0, or from the end when negative (-1, the last)"
+    example: |
+      testing:
+        files: [check_*%extension%]
+        declared:
+          - call: [checks.test]
+            title: {position: 0}
+            body: {position: 1}
+  testing.declared[].title.keyword:
+    meaning: the title of the test is the argument a keyword passes
+    accepts: >-
+      a keyword name; needs call.keywords, which a language's reader may not supply (a language that passes no
+      argument by keyword)
+    example: |
+      testing:
+        files: [check_*%extension%]
+        declared:
+          - call: [checks.test]
+            title: {position: 0, keyword: name}
             body: {position: 1}
   testing.declared[].body:
     meaning: where the body of a test a call declares is
     accepts: >-
-      {position: <n>, keyword: <name>} of the call's arguments, at least one of them; needed with call, refused with
-      function
+      {position: <n>, keyword: <name>} of the call's arguments, at least one of them (n may be negative, counted from
+      the end); needed with call, refused with function
     example: |
       testing:
         files: [check_*%extension%]
@@ -1092,6 +1114,28 @@ keys:
           - call: [checks.test]
             title: {position: 0}
             body: {position: 1}
+  testing.declared[].body.position:
+    meaning: the body of the test is the argument at a place
+    accepts: "a whole number: the place of the argument from 0, or from the end when negative (-1, the last)"
+    example: |
+      testing:
+        files: [check_*%extension%]
+        declared:
+          - call: [checks.test]
+            title: {position: 0}
+            body: {position: -1}
+  testing.declared[].body.keyword:
+    meaning: the body of the test is the argument a keyword passes
+    accepts: >-
+      a keyword name; needs call.keywords, which a language's reader may not supply (a language that passes no
+      argument by keyword)
+    example: |
+      testing:
+        files: [check_*%extension%]
+        declared:
+          - call: [checks.test]
+            title: {position: 0}
+            body: {position: 1, keyword: body}
   testing.globals:
     meaning: the names the framework binds without an import
     accepts: >-
@@ -1187,6 +1231,34 @@ keys:
     example: |
       <<testing>>
       <<table>>
+  testing.tables[].id.keyword:
+    meaning: a keyword of the row call gives the row its id
+    accepts: >-
+      a keyword name; needs call.keywords, which a language's reader may not supply (a language that passes no
+      argument by keyword)
+    example: |
+      <<testing>>
+      <<table>>
+  testing.tables[].id.field:
+    meaning: a field of a literal row gives the row its id
+    accepts: a field name
+    example: |
+      <<testing>>
+        tables:
+          - loop: true
+            columns_from: fields
+            row: literal
+            id: {field: name}
+  testing.tables[].id.position:
+    meaning: the value at a place of a literal row gives the row its id
+    accepts: "a whole number from 0: the place of the value"
+    example: |
+      <<testing>>
+        tables:
+          - loop: true
+            columns_from: bound
+            row: literal
+            id: {position: 0}
   testing.mocks.calls:
     meaning: the calls that build a mock
     accepts: a list of dotted names
@@ -1214,7 +1286,9 @@ keys:
       <<mocks>>
   testing.mocks.specs[].keyword:
     meaning: a keyword argument names the spec
-    accepts: a keyword name
+    accepts: >-
+      a keyword name; needs call.keywords, which a language's reader may not supply (a language that passes no
+      argument by keyword)
     example: |
       <<testing>>
         mocks:
@@ -1408,14 +1482,20 @@ keys:
   guards.dead-code:
     meaning: no %interface% nothing names, no fake no test uses
     accepts: >-
-      {untested: true|false, tests_only: true|false, known: [<file>:<name>, ...]}: every port (a %interface% in a part
-      `fakes.for` names) is named by another file of the app, in code or an annotation, and every fake (a top-level
-      class of the fakes folder whose name starts with `prefix`) is named by a test outside that folder or by a fake
-      that is itself used. The port's own file, package files and the wiring (a part that may import `everything`) do
-      not count; names are compared by their last step. With `untested: true`, every file of a part whose `tests` names
-      a tier that no test of that tier reaches is also listed as `weak`, failing `check --strict` only (see
-      guards.dead-code.untested); with `tests_only: true`, every public name only the tests use, but those `known`
-      accepts, which the enforcement section names instead (see guards.dead-code.tests_only and guards.dead-code.known)
+      {untested: true|false, tests_only: true|false, known: [<file>:<name>, ...], entry_points: [<file>:<name>, ...]}:
+      every port (a %interface% in a part `fakes.for` names) is named by another file of the app, in code or an
+      annotation, and every fake (a top-level class of the fakes folder whose name starts with `prefix`) is named by a
+      test outside that folder or by a fake that is itself used. The port's own file, package files and the wiring (a
+      part that may import `everything`) do not count; names are compared by their last step. Under a language whose
+      types match by their shape (its data file's `structural`), a port is one its file makes public, and one the
+      surface of a public declaration of its own file reaches (a parameter, a return type, a property of a public type)
+      is used when that declaration is: when another file of the app names it, the wiring and package files aside, or
+      `entry_points` lists it; a test naming it does not count, and a chain of such types that nothing uses is reported
+      whole. With `untested: true`, every file of a part whose `tests` names a tier that no test of that tier reaches is
+      also listed as `weak`, failing `check --strict` only (see guards.dead-code.untested); with `tests_only: true`,
+      every public name only the tests use, but those `known` accepts and those `entry_points` says something outside
+      the app calls, which the enforcement section names instead (see guards.dead-code.tests_only,
+      guards.dead-code.known and guards.dead-code.entry_points)
     example: |
       <<two>>
       <<fakes>>
@@ -1554,7 +1634,10 @@ keys:
       true or false: every public class and top-level function a file of the app defines (a package file aside) that no
       other file of the app names, in code or an annotation, by its last step, is listed as `weak` in the enforcement
       section and fails `check --strict` only: only the tests use it, or nothing does. A name its own file alone uses is
-      listed too: make it private
+      listed too: make it private. Under a language whose types match by their shape (its data file's `structural`), an
+      interface or object type the surface of a public declaration of its own file reaches is used when that declaration
+      is: when another file of the app names it, or `entry_points` lists it (an entry of `known` does not count: list
+      the type there too when a test names it)
     example: |
       <<two>>
       <<fakes>>
@@ -1565,14 +1648,32 @@ keys:
     accepts: >-
       a list of `<file below the app>:<name>`, each a public class or top-level function that file defines which only
       the tests use: `tests_only` lists it no more, and every `xarch check` names it in its enforcement section instead.
-      An entry whose file defines no such name, whose name another file of the app names, or that no test names in its
-      code (a string of a test does not count), is itself listed as `weak` and fails `check --strict` only. Needs `tests_only: true`. `profile check` lists each entry the bundled profile
-      does not as looser
+      An entry whose file defines no such name, whose name another file of the app names, which the surface of what its
+      file exports that another file names reaches (under a language whose types match by their shape), or that no test
+      names in its code (a string of a test does not count), is itself listed as `weak` and fails `check --strict` only.
+      Needs `tests_only: true`. `profile check` lists each entry the bundled profile does not as looser
     example: |
       <<two>>
       <<fakes>>
       guards:
         dead-code: {tests_only: true, known: [documents/wiring%extension%:build_documents]}
+  guards.dead-code.entry_points:
+    meaning: the public names something outside the app calls, which the profile declares
+    accepts: >-
+      a list of `<file below the app>:<name>`, each a public class or top-level function that file defines which a
+      framework or a host that runs the app calls, and no other file of the app names: `tests_only` lists it no more,
+      though no test names it, and every `xarch check` names it in its enforcement section instead. An entry whose file
+      defines no such name, or whose name another file of the app names, or which the surface of what its file exports
+      that another file names reaches (under a language whose types match by their shape), is itself listed as `weak`
+      and fails `check --strict` only. A name is either only the tests' (`known`) or called from outside the app, never
+      both. An entry does not excuse a port from the ports check of guards.dead-code: it acts only on `tests_only` and,
+      under a language whose types match by their shape, on what the surface of the declaration it names reaches. Needs
+      `tests_only: true`. `profile check` lists each entry the bundled profile does not as looser
+    example: |
+      <<two>>
+      <<fakes>>
+      guards:
+        dead-code: {tests_only: true, entry_points: [documents/wiring%extension%:shut_down]}
   guards.pass-through.parts:
     meaning: the parts whose forwarding methods are listed
     accepts: "[<part>, ...]"

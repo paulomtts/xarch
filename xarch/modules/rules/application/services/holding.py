@@ -26,7 +26,8 @@ class HoldingService:
         profile = self._profiles.profile(cmd.profile)
         given = [(path, self._tree.parsed(text, profile.language.standard_modules, private=profile.language.private,
                                           special=profile.language.special, immutable=profile.language.immutable,
-                                          interface=profile.language.interface))
+                                          interface=profile.language.interface,
+                                          language=profile.language.name, predefined=profile.language.predefined))
                  for path, text in cmd.files]
         others = self._others(profile, cmd.root, {tuple(path.split("/")) for path, _ in cmd.files}) if cmd.root else ()
         found = broken(project(given, profile, cmd.app, reading(profile), others), profile,
@@ -39,4 +40,5 @@ class HoldingService:
                  if not governed.excluded(profile, p) and governed.governed(profile, p) and p not in given]
         return tuple(self._tree.read(root, paths, immutable=profile.language.immutable,
                                      interface=profile.language.interface, standard=profile.language.standard_modules,
-                                     private=profile.language.private, special=profile.language.special))
+                                     private=profile.language.private, special=profile.language.special,
+                                     language=profile.language.name, predefined=profile.language.predefined))

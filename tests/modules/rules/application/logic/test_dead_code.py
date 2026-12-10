@@ -3,10 +3,12 @@ from dataclasses import replace
 
 import pytest
 
+from tests.modules.rules.application.logic.checks import checked as run_checks
 from tests.modules.rules.application.logic.checks import dead_code as violations
 from tests.modules.rules.application.logic.checks import only_by_tests, untested
 from tests.modules.rules.builders import BRACE, imp, in_tests, profile, source
-from xarch.modules.rules.domain.parsed import Class, Function, Method
+from xarch.modules.rules.application.logic import expansion
+from xarch.modules.rules.domain.parsed import Class, Function, Method, Surface
 from xarch.modules.rules.domain.published import Weak
 
 PROTOCOL = ("typing", "Protocol")
@@ -221,3 +223,135 @@ def test_with_several_prefixes_a_fake_of_any_of_them_no_test_names_is_reported()
     assert problems([PORTS, uses(SERVICE, "Repo", "Notifier")], tests[:1], two) == [
         "tests/fakes/repo.py:1: FakeRepo is a fake that no test names (dead-code)",
         "tests/fakes/repo.py:4: InMemoryStore is a fake that no test names (dead-code)"]
+
+
+STRUCTURAL = replace(BRACE, structural=True)
+"""A language whose types match by their shape, as TypeScript's data file says."""
+BRACE_PORTS = "modules/docs/application/ports/repo.ts"
+
+
+def reaching(name: str, *more: Surface) -> tuple[Surface, ...]:
+    """A surface on which a public function of the file, make, refers to name, a shape."""
+    return Surface(name, True, True), Surface("make", True, False, frozenset({name})), *more
+
+
+TS_SERVICE = SERVICE.replace(".py", ".ts")
+"""The file of the services the rows of BRACE_PORTS name it from."""
+
+
+def brace_ports(*classes: Class, language=STRUCTURAL, surface: tuple[Surface, ...] = (), named: tuple[str, ...] = (),
+                by: str = TS_SERVICE, entry_points: tuple[str, ...] = (), tests: tuple[str, ...] = ()) -> list[str]:
+    """The names of the ports dead-code reports of BRACE_PORTS, its surface given, another file (by; BRACE_PORTS itself
+    when it is so) naming named, and a test naming tests."""
+    checked = profile(dead_code=True, language=language, tests_only=bool(entry_points),
+                      tests_only_entry_points=entry_points)
+    own = frozenset(named) if by == BRACE_PORTS else frozenset()
+    ports = source(BRACE_PORTS, classes=classes, language=language, surface=surface, named=own)
+    others = [source(by, language=language, named=frozenset(named))] if by != BRACE_PORTS else []
+    test = in_tests("modules/docs/test_repo.ts", named=frozenset(tests))
+    return [v.message.split(" ")[0] for v in violations([ports, *others], [test], checked, True)]
+
+
+@pytest.mark.parametrize("language, cls, surface, named, expected", [
+    pytest.param(STRUCTURAL, replace(REPO, public=False), (), (), [],
+                 id="structural: one its file does not export is no port"),
+    pytest.param(STRUCTURAL, REPO, reaching("Repo"), ("make",), [],
+                 id="structural: one the surface of a declaration of its file that another file names reaches is used"),
+    pytest.param(STRUCTURAL, REPO, reaching("Repo"), (), ["Repo"],
+                 id="structural: one the surface of a declaration no other file names reaches is not"),
+    pytest.param(STRUCTURAL, REPO, (), (), ["Repo"], id="structural: an exported one that nothing refers to is still a port"),
+    pytest.param(BRACE, replace(REPO, public=False), (), (), ["Repo"], id="by name: one not public is still a port"),
+    pytest.param(BRACE, REPO, reaching("Repo"), ("make",), ["Repo"], id="by name: the surface is not read"),
+])
+def test_under_a_language_whose_types_match_by_shape_a_port_is_one_its_file_exports_and_its_surface_does_not_use(
+        language, cls, surface, named, expected):
+    assert brace_ports(cls, language=language, surface=surface, named=named) == expected
+
+
+def test_a_port_reached_only_through_a_declaration_nothing_uses_is_reported_with_its_message():
+    checked = profile(dead_code=True, language=STRUCTURAL)
+    ports = source(BRACE_PORTS, classes=(REPO,), language=STRUCTURAL, surface=reaching("Repo"))
+    assert [str(v) for v in violations([ports, source(TS_SERVICE, language=STRUCTURAL)], [], checked, True)] == [
+        f"app/{BRACE_PORTS}:3: Repo is a port that nothing else in the app names (dead-code)"]
+
+
+INNER = Surface("Notifier", True, True)
+"""The shape a row's Repo refers to."""
+OUTER = Surface("Repo", True, True, frozenset({"Notifier"}))
+"""Repo, referring to Notifier."""
+
+
+@pytest.mark.parametrize("surface, named, by, expected", [
+    pytest.param((OUTER, INNER), (), TS_SERVICE, ["Repo", "Notifier"], id="a chain of shapes nothing uses, whole"),
+    pytest.param((OUTER, INNER), ("Repo",), TS_SERVICE, [], id="a shape another file names leads to those it refers to"),
+    pytest.param((OUTER, INNER, Surface("make", True, False, frozenset({"Repo"}))), ("make",), TS_SERVICE, [],
+                 id="a declaration another file names leads through each shape"),
+    pytest.param((Surface("Repo", True, True), INNER, Surface("T", False, False, frozenset({"Repo"})),
+                  Surface("make", True, False, frozenset({"T"}))), ("make",), TS_SERVICE, ["Notifier"],
+                 id="through a declaration its file does not export, and only to what it reaches"),
+    pytest.param((Surface("Repo", True, True), INNER, Surface("make", False, False, frozenset({"Repo"}))), ("make",),
+                 TS_SERVICE, ["Repo", "Notifier"], id="a declaration its file does not export is used by no other file"),
+    pytest.param(reaching("Repo", INNER), ("make",), BRACE_PORTS, ["Repo", "Notifier"],
+                 id="its own file naming the declaration is no use"),
+    pytest.param(reaching("Repo", INNER), ("make",), "bootstrap/wiring.ts", ["Repo", "Notifier"],
+                 id="nor is a file that may import everything"),
+])
+def test_a_shape_is_used_by_its_files_surface_only_through_a_declaration_of_its_file_another_file_names(
+        surface, named, by, expected):
+    assert brace_ports(REPO, NOTIFIER, surface=surface, named=named, by=by) == expected
+
+
+def test_a_port_reached_through_a_declaration_only_a_test_names_is_reported():
+    assert brace_ports(REPO, surface=reaching("Repo"), tests=("make",)) == ["Repo"]
+
+
+def test_a_port_reached_through_a_declaration_entry_points_lists_is_used():
+    assert brace_ports(REPO, surface=reaching("Repo"), entry_points=(f"{BRACE_PORTS}:make",)) == []
+    assert brace_ports(REPO, surface=reaching("Repo"), entry_points=(f"{BRACE_PORTS}:other",)) == ["Repo"]
+
+
+RULE_TS = "modules/docs/application/logic/rule.ts"
+"""A file of the app whose Shape the rows of tests_only list or not."""
+
+
+@pytest.mark.parametrize("language, surface, named, entry_points, expected", [
+    pytest.param(STRUCTURAL, reaching("Shape"), ("make",), (), [],
+                 id="structural: one the surface of a declaration another file names reaches is used"),
+    pytest.param(STRUCTURAL, reaching("Shape"), (), (), ["Shape"],
+                 id="structural: one the surface of a declaration no other file names reaches is listed"),
+    pytest.param(STRUCTURAL, reaching("Shape"), (), (f"{RULE_TS}:make",), [],
+                 id="structural: one the surface of a declaration entry_points lists reaches is used"),
+    pytest.param(STRUCTURAL, (), ("make",), (), ["Shape"], id="structural: one nothing refers to is listed"),
+    pytest.param(BRACE, reaching("Shape"), ("make",), (), ["Shape"], id="by name: the surface is not read"),
+])
+def test_under_a_language_whose_types_match_by_shape_tests_only_passes_over_a_type_its_surface_uses(
+        language, surface, named, entry_points, expected):
+    file = source(RULE_TS, classes=(Class(3, "Shape", record=True),), language=language, surface=surface)
+    checked = profile(dead_code=True, tests_only=True, language=language, tests_only_entry_points=entry_points)
+    assert listed_only(file, uses(SERVICE, *named), checked=checked) == [f"app/{RULE_TS}:3: {name}" for name in expected]
+
+
+ANONYMOUS = (Surface("Repo", True, True), Surface("default", True, False, frozenset({"Repo"})))
+"""A surface on which the file's default export, which has no name of its own, refers to Repo."""
+
+
+@pytest.mark.parametrize("user, expected", [
+    pytest.param(source(TS_SERVICE, imp(1, "app.modules.docs.application.ports.repo", "default", language=STRUCTURAL),
+                        language=STRUCTURAL), [], id="an import of the file's default reaches what its surface does"),
+    pytest.param(source(TS_SERVICE, imp(1, "app.modules.docs.application.ports.other", "default", language=STRUCTURAL),
+                        named=frozenset({"default"}), language=STRUCTURAL), ["Repo"],
+                 id="another file's default, or the spelling default, does not"),
+])
+def test_a_default_with_no_name_of_its_own_is_used_only_by_an_import_that_resolves_to_it(user, expected):
+    checked = profile(dead_code=True, language=STRUCTURAL)
+    ports = source(BRACE_PORTS, classes=(REPO,), language=STRUCTURAL, surface=ANONYMOUS,
+                   exported=(("default", "default"),))
+    other = source("modules/docs/application/ports/other.ts", exported=(("default", "default"),), language=STRUCTURAL)
+    found = run_checks(expansion.book(checked)["dead-code"], checked, [ports, other, user], root="app")
+    assert [v.message.split(" ")[0] for v in found] == expected
+
+
+def test_a_class_with_no_name_of_its_own_that_no_import_reaches_is_listed_however_often_default_is_spelled():
+    file = source(RULE_TS, classes=(Class(3, "default"),), exported=(("default", "default"),), language=STRUCTURAL)
+    checked = profile(dead_code=True, tests_only=True, language=STRUCTURAL)
+    assert listed_only(file, uses(SERVICE, "default"), checked=checked) == [f"app/{RULE_TS}:3: default"]

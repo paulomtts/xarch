@@ -11,7 +11,7 @@ BUNDLED = PackageData("xarch", "architectures")
 def test_the_files_directly_in_a_folder_are_named_sorted_and_none_in_what_is_no_folder():
     assert {"cli.yaml", "web.yaml"} <= set(BUNDLED.files_in())
     assert BUNDLED.files_in() == sorted(BUNDLED.files_in())
-    assert BUNDLED.files_in("presets/testing") == ["pytest.yaml"]
+    assert BUNDLED.files_in("presets/testing") == ["node-test.yaml", "pytest.yaml"]
     assert BUNDLED.files_in("nowhere") == []
 
 

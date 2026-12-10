@@ -25,7 +25,8 @@ class AskingService:
             raise ChecksRefused(tuple(problems))
         parsed = [(path, self._tree.parsed(text, profile.language.standard_modules, private=profile.language.private,
                                            special=profile.language.special, immutable=profile.language.immutable,
-                                           interface=profile.language.interface))
+                                           interface=profile.language.interface,
+                                           language=profile.language.name, predefined=profile.language.predefined))
                   for path, text in cmd.files]
         found = kept(rule, project(parsed, profile, cmd.app, (rule,)), profile)
         return FactsKept(tuple(FileKept(path, file.imports, tuple(

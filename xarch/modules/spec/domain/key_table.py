@@ -14,6 +14,8 @@ from xarch.modules.spec.domain.profile_keys import (
     CYCLES,
     DEAD_CODE,
     DECLARED,
+    DECLARED_BODY,
+    DECLARED_TITLE,
     DOCS,
     EVAL,
     EVALS,
@@ -46,6 +48,7 @@ from xarch.modules.spec.domain.profile_keys import (
     REVIEW,
     SCENARIO_COVERAGE,
     STRUCTURE,
+    TABLE_ID,
     TABLES,
     TESTING,
     TIER,
@@ -177,8 +180,13 @@ _KEYS: tuple[Key, ...] = (
 
     Key(DECLARED, "function", rules=("scenario-coverage",)),
     Key(DECLARED, "call", rules=("scenario-coverage",)),
-    Key(DECLARED, "title", rules=("scenario-coverage",)),
-    Key(DECLARED, "body", rules=("scenario-coverage",)),
+    Key(DECLARED, "title", rules=("scenario-coverage",), opens=DECLARED_TITLE),
+    Key(DECLARED, "body", rules=("scenario-coverage",), opens=DECLARED_BODY),
+
+    Key(DECLARED_TITLE, "position", rules=("scenario-coverage",)),
+    Key(DECLARED_TITLE, "keyword", rules=("scenario-coverage",)),
+    Key(DECLARED_BODY, "position", rules=("scenario-coverage",)),
+    Key(DECLARED_BODY, "keyword", rules=("scenario-coverage",)),
 
     Key(TABLES, "decorator", rules=("scenario-coverage",)),
     Key(TABLES, "call", rules=("scenario-coverage",)),
@@ -186,7 +194,11 @@ _KEYS: tuple[Key, ...] = (
     Key(TABLES, "columns_from", True, rules=("scenario-coverage",)),
     Key(TABLES, "rows", rules=("scenario-coverage",)),
     Key(TABLES, "row", True, rules=("scenario-coverage",)),
-    Key(TABLES, "id", True, rules=("scenario-coverage",)),
+    Key(TABLES, "id", True, rules=("scenario-coverage",), opens=TABLE_ID),
+
+    Key(TABLE_ID, "keyword", rules=("scenario-coverage",)),
+    Key(TABLE_ID, "field", rules=("scenario-coverage",)),
+    Key(TABLE_ID, "position", rules=("scenario-coverage",)),
 
     Key(MOCKS, "calls", True, rules=("stand-ins",)),
     Key(MOCKS, "autospec", rules=("stand-ins",)),
@@ -232,6 +244,7 @@ _KEYS: tuple[Key, ...] = (
     Key(DEAD_CODE, "untested", rules=("dead-code",)),
     Key(DEAD_CODE, "tests_only", rules=("dead-code",)),
     Key(DEAD_CODE, "known", rules=("dead-code",)),
+    Key(DEAD_CODE, "entry_points", rules=("dead-code",)),
 
     Key(PASS_THROUGH, "parts", True, rules=("pass-through",)),
 
@@ -307,6 +320,10 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "testing.tables[].loop": ("function.tables.loop",),
     "testing.declared[].function": ("test.function",),
     "testing.declared[].call": ("test.call",),
+    "testing.declared[].title.keyword": ("call.keywords",),
+    "testing.declared[].body.keyword": ("call.keywords",),
+    "testing.tables[].id.keyword": ("call.keywords",),
+    "testing.mocks.specs[].keyword": ("call.keywords",),
     "testing.mocks": ("call", "parameter_call", "import.resolved"),
     "testing.mocks.specs[].type_argument": ("call.type_arguments",),
     "guards.scenario-coverage": ("union", "function.blocks", "function.expressions", "function.asserts",
@@ -326,6 +343,7 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "guards.dead-code.tests_only": ("class", "class.exception", "function", "function.top_level", "named", "public"),
     "guards.dead-code.known": ("class", "class.exception", "function", "function.named", "constant", "named", *_IMPORTS,
                                "public"),
+    "guards.dead-code.entry_points": ("class", "class.exception", "function", "function.top_level", "named", "public"),
     "guards.pass-through": ("function", "function.forwards"),
     "guards.no-callbacks": ("callback",),
     "guards.private-imports": (*_IMPORTS, "public"),

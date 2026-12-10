@@ -1,0 +1,68 @@
+# The layout of pjx-ls: pure logic in core/, thin VS Code adapters in vscode/, and extension.ts, whose activate()
+# creates the shared services and registers each vscode/ feature. Check it from this folder with:
+#   xarch profile check architecture.yaml
+#   xarch check --app src --tests test --profile architecture.yaml
+name: pjx-ls
+language: typescript
+testing: node-test
+
+never:
+  ambient: ["globalThis#process", "globalThis#console", "globalThis#Date.now"]
+
+parts:
+  core/:
+    role: what the extension knows of a .pjx file, a manifest and an interpreter, as plain functions and classes
+    litmus: >-
+      Can it be unit tested with node --test alone, with no editor running? If yes, it goes here, and it imports
+      only core/ and node: modules, never vscode. If it needs a vscode type, an event or a provider, it belongs in
+      vscode/, which hands core/ plain values.
+    imports:
+      libraries: []
+    uses:
+      never: ambient
+    tests: unit
+  vscode/:
+    role: thin adapters that turn core/'s answers into VS Code providers, commands, diagnostics and status
+    litmus: >-
+      Does it register with or call the vscode API? If yes, it goes here, kept to converting types and wiring
+      events, one file per editor feature. A rule that could be tested without the editor belongs in core/.
+    imports:
+      may: [parts.core]
+      libraries: [vscode]
+    tests: unit
+  extension.ts:
+    role: "wiring: activate() creates the shared services and registers each vscode/ feature"
+    litmus: Does it create a shared service or register a vscode/ feature at activation? If not, it belongs in vscode/.
+    imports:
+      may: [parts.vscode]
+      libraries: [vscode]
+    untested: its tests run inside the editor (test/editor), a tier of its own folder
+
+layers: {inward: [core, vscode, extension]}
+
+tiers:
+  unit:
+    proves: a rule of core/, or a vscode/ file that needs no editor, called directly
+    litmus: Does it run under node --test alone and call one part's own code?
+  editor:
+    proves: the extension as VS Code runs it, through the editor's test runner
+    litmus: Does it need a running VS Code instance?
+    folder: editor
+    imports: {may: [parts.core]}
+  grammar:
+    proves: the TextMate grammar in syntaxes/ tokenizes as recorded
+    litmus: Does it tokenize text with the grammar files, importing no code of src/?
+    folder: grammar
+    imports: {may: []}
+  scripts:
+    proves: the repository's scripts
+    litmus: Does it run a script of scripts/?
+    folder: scripts
+    imports: {may: []}
+
+fakes: {folder: fakes, for: [core]}
+
+guards:
+  closed-tree: {}
+  no-duplicates: {min_statements: 4}
+  dead-code: {tests_only: true}

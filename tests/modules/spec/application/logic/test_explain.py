@@ -1,6 +1,10 @@
 """What `xarch profile explain` reads from the table of keys: the overview's keys, the key at an address a person types,
 an example with the names xarch ships, and the nearest keys to an address that does not exist."""
 from dataclasses import replace
+from importlib import resources
+
+import pytest
+import yaml
 
 from tests.modules.spec.languages import BRACE, PERCENT, PYTHON
 from xarch.modules.spec.application.logic.explain import (
@@ -8,12 +12,31 @@ from xarch.modules.spec.application.logic.explain import (
     example_of,
     held_by,
     key_at,
+    loading_first,
     nearest,
     overview_keys,
     words,
 )
 from xarch.modules.spec.application.logic.key_lookup import plain
+from xarch.modules.spec.application.logic.language_file import language_of
 from xarch.modules.spec.domain.key_table import KEYS, SLOTS
+
+PRESETS = resources.files("xarch").joinpath("architectures", "presets")
+SHIPPED = {name: yaml.safe_load(PRESETS.joinpath("testing", f"{name}.yaml").read_text(encoding="utf-8"))
+           for name in ("node-test", "pytest")}
+"""The testing presets xarch ships, by name."""
+TYPESCRIPT = language_of("typescript", yaml.safe_load(PRESETS.joinpath("language", "typescript.yaml")
+                                                      .read_text(encoding="utf-8")))
+
+
+@pytest.mark.parametrize("language, first", [
+    pytest.param(PYTHON, ("pytest", "node-test"), id="python"),
+    pytest.param(TYPESCRIPT, ("node-test", "pytest"), id="typescript"),
+])
+def test_the_presets_an_example_names_put_first_those_that_load_under_the_language(language, first):
+    assert loading_first(("node-test", "pytest"), SHIPPED, language) == first
+    assert example_of(key_at("testing.preset"), "testing: {preset: <preset>}",
+                      loading_first(("node-test", "pytest"), SHIPPED, language)) == f"testing: {{preset: {first[0]}}}"
 
 
 def test_the_overview_lists_the_keys_of_the_file_with_the_keys_of_each_map_below_it_and_goes_no_deeper():

@@ -63,7 +63,8 @@ class SourceCheckService:
             unresolved=tuple(UnresolvedView(item, enforcement.detail(item)) for item in state.unresolved),
             accepted=state.accepted, excused=state.excused,
             counterparts=tuple(OwnCheckView(name, read, enforcement.pairing(name, read))
-                               for name, read in state.counterparts))
+                               for name, read in state.counterparts),
+            entry_points=state.entry_points)
 
     def check(self, root: Path, package: str, profile: str, tests: Path | None = None) -> Checked:
         """The violations below root and below tests, each given in full with its links followed, and the state of the
@@ -85,6 +86,7 @@ class SourceCheckService:
         paths = [p for p in self._tree.paths(root, extensions) if not governed.excluded(rules, p)]
         marks, interface, standard = rules.language.immutable, rules.language.interface, rules.language.standard_modules
         private, special = rules.language.private, rules.language.special
+        named = {"language": rules.language.name, "predefined": rules.language.predefined}
         framework = rules.framework
         tables = framework.tables if framework is not None else ()
         declared = framework.declared if framework is not None else ()
@@ -92,13 +94,14 @@ class SourceCheckService:
         code = [p for p in paths if governed.governed(rules, p)]
         near = {p for p in code if framework is not None and framework.beside and is_test_file(rules, p)}
         app = self._tree.read(root, [p for p in code if p not in near], immutable=marks,
-                              interface=interface, standard=standard, private=private, special=special)
+                              interface=interface, standard=standard, private=private, special=special, **named)
         beside = [replace(f, beside=True) for f in self._tree.read(root, sorted(near), tables, marks, interface,
                                                                    standard=standard, private=private, special=special,
-                                                                   declared=declared, globals=bound)] if near else []
+                                                                   declared=declared, globals=bound, **named)] if near else []
         test_files = [*beside, *(self._tree.read(tests, self._tree.paths(tests, extensions), tables, marks, interface,
                                                  standard=standard, private=private, special=special,
-                                                 declared=declared, globals=bound) if tests is not None else [])]
+                                                 declared=declared, globals=bound, **named)
+                              if tests is not None else [])]
         tests_root = tests.name if tests is not None else None
         shown = root.name
         unread = governed.unread(paths, rules, shown)
@@ -145,6 +148,7 @@ class SourceCheckService:
                                   run(book["untested"], facts, rules),
                                   [*run(book["pass-through"], facts, rules), *only.listed, *written])
         state = replace(state, checks=tuple((rule.id, read(rule, facts, rules)) for rule in own), known=only.known,
+                        entry_points=only.entry_points,
                         forbidding=tuple(rule.id for rule in own if rule.quantifier == MAY_NOT),
                         translated=twinned.translated, accepted=ratchet.accepted,
                         excused=(*looped.excused, *tiered.excused, *sifted.excused))

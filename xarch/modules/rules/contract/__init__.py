@@ -125,7 +125,8 @@ class EnforcementView:
     accepts; the pairs of classes no-twins accepts as translations; the imports of the files read that the
     reader could not follow, each in words; the imports the parts accept by imports.accepted; the findings the
     profile's other entries accept (checks.<id>.accepted, structure.accepted, tiers.<tier>.accepted,
-    counterparts.<id>.accepted); and the counterparts, each with how many matches of its source it read."""
+    counterparts.<id>.accepted); the counterparts, each with how many matches of its source it read; and the public
+    names the profile says something outside the app calls (guards.dead-code.entry_points)."""
     ungoverned: tuple[str, ...] = ()
     ungoverned_folders: tuple[str, ...] = ()
     init_files: tuple[Drift, ...] = ()
@@ -144,6 +145,7 @@ class EnforcementView:
     excused: tuple[Excused, ...] = ()
     baseline: BaselineStanding | None = None
     counterparts: tuple[OwnCheckView, ...] = ()
+    entry_points: tuple[KnownName, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -156,17 +156,17 @@ class ReaderController:
     def __init__(self, reading: SourceReadService):
         self._reading = reading
 
-    def imports(self, text: str) -> tuple[Import, ...] | Unparsable:
+    def imports(self, text: str, language: str) -> tuple[Import, ...] | Unparsable:
         """What a text that is in no file imports, in order; one that does not parse comes back as where and why."""
         try:
-            return self._reading.imports(text)
+            return self._reading.imports(text, language)
         except Unreadable as e:
             return e.found
 
-    def comments(self, text: str) -> tuple[CommentSpan, ...] | Unparsable:
+    def comments(self, text: str, language: str) -> tuple[CommentSpan, ...] | Unparsable:
         """Where each comment of a text that is in no file lies, in order; one that does not parse comes back as where
         and why."""
         try:
-            return self._reading.comments(text)
+            return self._reading.comments(text, language)
         except Unreadable as e:
             return e.found

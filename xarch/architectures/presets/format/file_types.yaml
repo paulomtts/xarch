@@ -6,7 +6,6 @@
 .yml: {fence: yaml, comment: "#"}
 .md: {fence: markdown}
 .js: {fence: javascript, comment: "//"}
-.ts: {fence: typescript, comment: "//"}
 .go: {comment: "//"}
 .rs: {comment: "//"}
 .java: {comment: "//"}

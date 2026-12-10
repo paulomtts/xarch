@@ -43,8 +43,8 @@ STANDARD = "standard: must be interpreter, or a map of modules, reserved and bui
 LISTS = {"modules": [], "reserved": [], "builtins": []}
 """A standard that lists nothing, to which a test adds the lists it needs."""
 KEYS_USED = ("branching, branching_expressions, cache, call, comments, directives, dynamic, dynamic_attributes, encoding, extensions, "
-             "immutable, importing, interface, member, name, namespace, nothing, package, package_files, private, "
-             "shebang, special, standard, supplies, title, unannotated, worked, writing")
+             "immutable, importing, interface, member, name, names_files, namespace, nothing, package, package_files, private, "
+             "shebang, special, standard, structural, supplies, title, unannotated, worked, writing")
 """The keys of a data file, as the unknown-key text lists them."""
 COMMENTS = "comments: each form is {line: <marker>}, {block: [<open>, <close>]} or {doc: [<open>, <close>]}"
 EXTENSIONS = "extensions: must be a non-empty list of endings, each starting with a dot"
@@ -69,6 +69,52 @@ def test_a_language_is_read_from_the_document_of_its_preset_by_name():
 
 def test_the_marks_of_a_language_are_its_extensions_and_its_package_files():
     assert language_of("pascal", DOCUMENT).checked.marks == Marks((".pas",), ("unit.pas",))
+
+
+@pytest.mark.parametrize("given, names_files", [
+    pytest.param({}, True, id="left out: an imported name may name a file"),
+    pytest.param({"names_files": True}, True, id="true"),
+    pytest.param({"names_files": False}, False, id="false: an imported name never names a file"),
+])
+def test_whether_an_imported_name_may_name_a_file_is_read_from_the_document(given, names_files):
+    assert language_of("pascal", DOCUMENT | given).checked.names_files is names_files
+
+
+def test_names_files_that_is_not_true_or_false_is_refused():
+    assert refused(DOCUMENT | {"names_files": "no"}) == ["names_files: must be true or false"]
+
+
+@pytest.mark.parametrize("preset, names_files", [
+    pytest.param("python", True, id="python: from m import n may import m/n.py"),
+    pytest.param("typescript", False, id="typescript: an import's names are never files"),
+])
+def test_the_shipped_languages_say_whether_an_imported_name_may_name_a_file(preset, names_files):
+    document = yaml.safe_load(resources.files("xarch").joinpath("architectures", "presets", "language", f"{preset}.yaml")
+                              .read_text(encoding="utf-8"))
+    assert language_of(preset, document).checked.names_files is names_files
+
+
+@pytest.mark.parametrize("given, structural", [
+    pytest.param({}, False, id="left out: a type is used by its name"),
+    pytest.param({"structural": False}, False, id="false"),
+    pytest.param({"structural": True}, True, id="true: a type is used by its shape, and named only when exported"),
+])
+def test_whether_types_match_by_their_shape_is_read_from_the_document(given, structural):
+    assert language_of("pascal", DOCUMENT | given).checked.structural is structural
+
+
+def test_structural_that_is_not_true_or_false_is_refused():
+    assert refused(DOCUMENT | {"structural": "yes"}) == ["structural: must be true or false"]
+
+
+@pytest.mark.parametrize("preset, structural", [
+    pytest.param("python", False, id="python: a port is used where it is named"),
+    pytest.param("typescript", True, id="typescript: a type matches by its shape"),
+])
+def test_the_shipped_languages_say_whether_types_match_by_their_shape(preset, structural):
+    document = yaml.safe_load(resources.files("xarch").joinpath("architectures", "presets", "language", f"{preset}.yaml")
+                              .read_text(encoding="utf-8"))
+    assert language_of(preset, document).checked.structural is structural
 
 
 def test_every_problem_of_a_document_is_listed_naming_the_preset():
@@ -107,6 +153,9 @@ def test_the_tokens_of_the_code_are_read_when_the_document_gives_them():
         "[A-Za-z]+", "_", r"(?=__)\w*(?<=__)", "__call__", ("None",), "//", ("lint: off",), "#!", "utf-8", ("if", "case"), ("?",))
 
 
+IMPORTING_PROBLEM = "importing: must be a line holding {name} and one of {dotted} and {path}"
+
+
 @pytest.mark.parametrize("given, problem", [
     pytest.param({"name": "[a-"}, "name: must be a regular expression", id="a name that is no regular expression"),
     pytest.param({"directives": "noqa"}, "directives: must be a list of non-empty strings", id="directives not a list"),
@@ -118,10 +167,9 @@ def test_the_tokens_of_the_code_are_read_when_the_document_gives_them():
     pytest.param({"member": "a b"}, "member: must be a non-empty string with no space", id="a member with a space"),
     pytest.param({"member": ""}, "member: must be a non-empty string with no space", id="an empty member"),
     pytest.param({"member": 3}, "member: must be a non-empty string with no space", id="a member that is no text"),
-    pytest.param({"importing": "import {dotted}"}, "importing: must be a line holding {dotted} and {name}",
-                 id="an import that names no name"),
-    pytest.param({"importing": "from {dotted}\nimport {name}"}, "importing: must be a line holding {dotted} and {name}",
-                 id="an import of two lines"),
+    pytest.param({"importing": "import {dotted}"}, IMPORTING_PROBLEM, id="an import that names no name"),
+    pytest.param({"importing": "import {path}"}, IMPORTING_PROBLEM, id="an import by path that names no name"),
+    pytest.param({"importing": "from {dotted}\nimport {name}"}, IMPORTING_PROBLEM, id="an import of two lines"),
 ])
 def test_a_token_that_is_not_what_its_key_takes_is_a_problem(given, problem):
     with pytest.raises(InvalidArchitecture) as caught:
@@ -187,6 +235,11 @@ def test_the_marks_of_an_immutable_record_are_not_read_when_the_keys_that_say_ho
 def test_how_a_file_imports_a_name_is_read_when_the_document_gives_it():
     assert language_of("pascal", DOCUMENT | {"importing": "uses {dotted}.{name};"}).checked.importing == "uses {dotted}.{name};"
     assert language_of("pascal", DOCUMENT).checked.importing == ""
+
+
+def test_an_import_template_may_write_the_path_with_literal_braces():
+    written_as = 'import { {name} } from "{path}";'
+    assert language_of("pascal", DOCUMENT | {"importing": written_as}).checked.importing == written_as
 
 
 def test_the_facts_its_reader_supplies_are_read_each_with_its_grade_and_file_package_follows_package_files():

@@ -127,6 +127,39 @@ def test_the_tokens_of_the_language_are_filled_in(text, importing, written_out):
         "no-todo": check_of(rule, language.member, (("notes.py", written_out),), (), words={})}
 
 
+TS = 'import { {name} } from "{path}";'
+
+
+@pytest.mark.parametrize("path, text, importing, written_out", [
+    pytest.param("documents/use%extension%", "%import app.documents.rules trim%\n", TS,
+                 'import { trim } from "./rules.ts";\n', id="a file of its own folder"),
+    pytest.param("web/routes/x%extension%", "%import app.documents.rules trim%\n", TS,
+                 'import { trim } from "../../documents/rules.ts";\n', id="a file two folders up and across"),
+    pytest.param("x%extension%", "%import app.documents.rules trim%\n", TS,
+                 'import { trim } from "./documents/rules.ts";\n', id="a file below its own folder"),
+    pytest.param("documents/use%extension%", "%import app.documents.rules trim%\n", "from {dotted} import {name}",
+                 "from app.documents.rules import trim\n", id="the dotted form is written as before"),
+])
+def test_the_import_token_writes_the_path_from_the_example_s_own_file(path, text, importing, written_out):
+    language = CheckedLanguage(extensions=(".ts",), importing=importing)
+    rule = Rule("no-todo", Scope(), ("comment",), MAY_NOT, EXISTING, SAID)
+    (shown,) = written_own((OwnCheck(rule, ((path, text),), ()),), language).values()
+    assert shown.flagged[0][1] == written_out
+
+
+@pytest.mark.parametrize("path, text, written_out", [
+    pytest.param("a/use%extension%", "%import app.a.{name} {path}%\n", 'import { {path} } from "./{name}.ts";\n',
+                 id="a name and a dotted value holding tokens"),
+    pytest.param("{name}/use%extension%", "%import app.b.rules trim%\n", 'import { trim } from "../b/rules.ts";\n',
+                 id="an example path holding a token"),
+])
+def test_a_value_that_holds_a_token_is_written_as_it_is(path, text, written_out):
+    language = CheckedLanguage(extensions=(".ts",), importing=TS)
+    rule = Rule("no-todo", Scope(), ("comment",), MAY_NOT, EXISTING, SAID)
+    (shown,) = written_own((OwnCheck(rule, ((path, text),), ()),), language).values()
+    assert shown.flagged[0][1] == written_out
+
+
 @pytest.mark.parametrize("subclass, written_out", [
     pytest.param("class {name}({base}): ...", "class FakeStore(StorePort): ...\n",
                  id="the subclass token is written as the language declares a class with a base"),

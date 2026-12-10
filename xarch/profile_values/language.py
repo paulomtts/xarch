@@ -145,14 +145,21 @@ class CheckedLanguage:
     the keywords of the statements that branch and of the expressions that choose between values
     (branching_expressions); and what makes a class an immutable record (immutable). An empty token: the language
     has none. supplies are the facts its reader supplies, each graded (None: its data file does not say); importing
-    is how a file imports a name from another file of the app, {dotted} standing for that file's dotted path and
-    {name} for the name (empty: its data file does not say); writing is how it writes a row of a table of cases (see
-    Writing), and worked how it writes the code of the checks written for the explanation (see Worked); names is the
-    pattern of a name the language allows, a regular expression (empty: its data file gives none); package is the
-    pattern of what an import names from outside the app as one step, and member the text that joins a package to a name
-    in it in a profile's lists (both empty: its data file does not say, and an outside name is then its whole text);
-    standard_modules are the top-level modules of its standard library, which the reader is handed to mark an import
-    of one: spec fills them from the data file's lists or from the runtime (empty: no module is standard)."""
+    is how a file imports a name from another file of the app, {dotted} standing for that file's dotted path, or
+    {path} for its path from the importing file, and {name} for the name (empty: its data file does not say);
+    writing is how it writes a row of a table of cases (see Writing), and worked how it writes the code of the checks
+    written for the explanation (see Worked); names is the pattern of a name the language allows, a regular expression
+    (empty: its data file gives none); package is the pattern of what an import names from outside the app as one step,
+    and member the text that joins a package to a name in it in a profile's lists (both empty: its data file does not
+    say, and an outside name is then its whole text); standard_modules are the top-level modules of its standard
+    library, which the reader is handed to mark an import of one: spec fills them from the data file's lists or from the
+    runtime (empty: no module is standard); name, how a profile names the language; predefined, the names it binds
+    without an import, which the reader is handed (spec fills both); names_files, whether a name an import takes from
+    a module names the file of that name below the module's folder when there is one (false: an imported name is
+    always a name the module binds); structural, whether its types match by their shape and another file names a
+    declaration only when its own file exports it, so that a port is one its file makes public, and one the
+    surface of a public declaration of its own file reaches is used by those who use that declaration without naming
+    it (false: a type is used where it is named)."""
     title: str = ""
     extensions: tuple[str, ...] = ()
     package_files: tuple[str, ...] = ()
@@ -179,6 +186,10 @@ class CheckedLanguage:
     standard_modules: frozenset[str] = frozenset()
     writing: Writing = Writing()
     worked: Worked = Worked()
+    name: str = ""
+    predefined: frozenset[str] = frozenset()
+    names_files: bool = True
+    structural: bool = False
 
     @property
     def marks(self) -> Marks:

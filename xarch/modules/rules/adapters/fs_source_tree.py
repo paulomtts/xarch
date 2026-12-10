@@ -1,5 +1,5 @@
-"""SourceTree on the local filesystem for Python, the one language xarch reads: lists the files whose name ends in one
-of the endings it is given, and parses one as Python with ast and tokenize, never running it.
+"""The reader of Python (a LanguageReader, which SourceTrees hands a profile's reads of Python): parses a file as
+Python with ast and tokenize, never running it.
 
 A name in a call or a class base is read as Python scopes it: through the innermost function, lambda or
 comprehension that binds it (a class body only for its own statements), then the module. It is a Ref only when that
@@ -166,17 +166,16 @@ import builtins
 import copy
 import hashlib
 import io
-import pickle
 import re
 import tokenize
 import warnings
-from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from xarch.kernel.logic.names import is_private_name
 from xarch.kernel.logic.placement import name_matches
 from xarch.kernel.source import Import, Unparsable
+from xarch.modules.rules.adapters.read_cache import Looked, ReadCache
 from xarch.modules.rules.domain.parsed import (
     Call,
     Callback,
@@ -210,101 +209,41 @@ class FsSourceTree:
     the same code, whose relative imports find the same, is not parsed again. A cache that cannot be read is empty, and
     one that cannot be written is not written: the cache never changes what a file is read as."""
 
-    def __init__(self, fs: FileSystem, cache: Path | None = None, code: Path | None = None):
-        self._fs, self._cache, self._code = fs, cache, code
+    LANGUAGE = "python"
+
+    def __init__(self, fs: FileSystem, reads: ReadCache):
+        self._fs, self._reads = fs, reads
         self._version: str | None = None
-
-    def absent(self, roots: Iterable[Path]) -> list[Path]:
-        return [root for root in roots if not self._fs.is_dir(root)]
-
-    def paths(self, root: Path, extensions: tuple[str, ...]) -> list[tuple[str, ...]]:
-        return sorted({f.relative_to(root).parts for extension in extensions for f in self._fs.files(root, f"*{extension}")})
 
     def read(self, root: Path, paths: list[tuple[str, ...]], tables: tuple[TableForm, ...] = (),
              immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = (), *,
              standard: frozenset[str], private: str, special: str, declared: tuple[TestForm, ...] = (),
-             globals: tuple[tuple[str, ...], ...] = ()) -> list[SourceFile]:
+             globals: tuple[tuple[str, ...], ...] = (), language: str = "",
+             predefined: frozenset[str] = frozenset()) -> list[SourceFile]:
         """Each file below root, read as UTF-8 and parsed; one that is not UTF-8, or cannot be read, holds why as its
-        error, as one that does not parse does."""
+        error, as one that does not parse does. It reads one language, and knows the names it binds from the
+        interpreter: it reads neither `language` nor `predefined`."""
         handed = (tables, immutable, interface, tuple(sorted(standard)), private, special, declared, globals)
-        store = self._store(root, handed)
-        kept = self._kept(store)
-        fresh: dict[tuple[str, ...], tuple[str, tuple[tuple[tuple[str, ...], bool], ...], SourceFile]] = {}
-        found: list[SourceFile] = []
-        for path in paths:
-            name = root.joinpath(*path).relative_to(root.parent).as_posix()
-            try:
-                text = self._fs.read_text(root.joinpath(*path))
-            except UnicodeDecodeError as e:
-                found.append(SourceFile(name, path, (), error=Unparsable(
-                    0, f"not UTF-8 text (byte {e.object[e.start]:#04x} at offset {e.start} cannot be decoded)",
-                    unreadable=True)))
-                continue
-            except OSError as e:
-                found.append(SourceFile(name, path, (), error=Unparsable(
-                    0, f"cannot be read ({e.strerror or e})", unreadable=True)))
-                continue
-            digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
-            where = _Where((root.name, *path[:-1]), root, self._fs)
-            entry = kept.get(path)
-            if entry is not None and entry[0] == digest and all(where.exists(s) == there for s, there in entry[1]):
-                fresh[path] = entry
-            else:
-                seen = _Where((root.name, *path[:-1]), root, self._fs, {})
-                read = _parsed(name, path, text, tables, immutable, interface, standard, private, special, seen,
-                               declared, globals)
-                fresh[path] = (digest, tuple((seen.seen or {}).items()), read)
-            found.append(fresh[path][2])
-        if store is not None and fresh != kept:
-            self._keep(store, fresh)
-        return found
 
-    def _store(self, root: Path, handed: tuple) -> Path | None:
-        """The file of the cache that keeps the files read below root the way handed says, or None with no cache."""
-        if self._cache is None or self._code is None:
-            return None
-        key = hashlib.sha256(repr((str(root), handed)).encode("utf-8")).hexdigest()[:32]
-        return self._cache / f"{key}.pickle"
+        def parse(name: str, path: tuple[str, ...], text: str) -> tuple[SourceFile, Looked]:
+            seen = _Where((root.name, *path[:-1]), root, self._fs, {})
+            read = _parsed(name, path, text, tables, immutable, interface, standard, private, special, seen, declared,
+                           globals)
+            return read, tuple((seen.seen or {}).items())
 
-    def _kept(self, store: Path | None) -> dict:
-        """What the store keeps, read by the reader's code as it is now; nothing when there is no store, when it cannot
-        be read, or when other code wrote it."""
-        if store is None:
-            return {}
-        try:
-            version, files = pickle.loads(self._fs.read_bytes(store))
-        except Exception:
-            return {}
-        return files if version == self.version() and isinstance(files, dict) else {}
-
-    def _keep(self, store: Path, files: dict) -> None:
-        try:
-            self._fs.replace_bytes(store, pickle.dumps((self.version(), files), protocol=pickle.HIGHEST_PROTOCOL))
-        except OSError:
-            return
+        return self._reads.read(self.LANGUAGE, root, paths, handed, self.version(), parse,
+                                _Where((root.name,), root, self._fs).exists)
 
     def version(self) -> str:
         """A digest of the reader's own code: every source file below its folder, by path and content."""
         if self._version is None:
-            digest = hashlib.sha256()
-            for file in self._fs.files(self._code, "*.py") if self._code is not None else []:
-                digest.update(file.relative_to(self._code).as_posix().encode("utf-8") + b"\0")
-                digest.update(self._fs.read_bytes(file) + b"\0")
-            self._version = digest.hexdigest()
+            self._version = self._reads.code_digest("*.py")
         return self._version
 
-    def existing(self, paths: Iterable[Path]) -> frozenset[Path]:
-        return frozenset(path for path in paths if self._fs.exists(path))
-
-    def text(self, path: Path) -> str | None:
-        return self._fs.read_text(path) if self._fs.is_file(path) else None
-
     def parsed(self, text: str, standard: frozenset[str], *, private: str, special: str,
-               immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = ()) -> SourceFile:
+               immutable: tuple[RecordMark, ...] = (), interface: tuple[InterfaceMark, ...] = (), language: str = "",
+               predefined: frozenset[str] = frozenset()) -> SourceFile:
         return _parsed("", (), text, (), immutable, interface, standard, private, special)
-
-    def resolved(self, folder: Path, path: Path) -> Path:
-        return self._fs.real(folder / path)
 
 
 @dataclass(frozen=True)

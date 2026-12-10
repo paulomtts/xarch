@@ -6,8 +6,8 @@ and variable can name a fact by its file and line: PROFILE's app (package `app`)
                                               and Pair immutable records, Loose a record that is not), a
                                               top-level function and a method that forwards, comments, callbacks,
                                               uses and method calls
-    app/modules/docs/application/ports/repo.py ports: Repo, an interface, and an import made only for the type
-                                              checker
+    app/modules/docs/application/ports/repo.py ports: Repo, an interface its file's surface reaches, and an import
+                                              made only for the type checker
     app/modules/docs/application/services/publish.py services: builds Doc, calls and passes make on
     app/bootstrap/wiring.py                   bootstrap, which may import everything
     app/modules/__init__.py                   the structure's package file
@@ -37,6 +37,7 @@ from xarch.modules.rules.domain.parsed import (
     MethodCall,
     Parameter,
     SoleCall,
+    Surface,
     Use,
 )
 from xarch.modules.rules.domain.rule import Fact, Found, Match, Read, Rule
@@ -79,7 +80,9 @@ APP = [
            module_functions=("make",), named=frozenset({"Doc", "make", "Repo"}), lines=12),
     source("modules/docs/application/ports/repo.py", imp(1, "typing", "Protocol"),
            replace(imp(3, "app.modules.docs.domain.doc", "Doc"), type_only=True),
-           classes=(Class(2, "Repo", bases=(("typing", "Protocol"),), interface=True),)),
+           replace(imp(4, "app.modules.docs.domain.gone", "Gone"), unresolved=True),
+           classes=(Class(2, "Repo", bases=(("typing", "Protocol"),), interface=True),),
+           surface=(Surface("Repo", True, True), Surface("make", True, False, frozenset({"Repo"})))),
     source("modules/docs/application/services/publish.py", imp(1, "app.modules.docs.domain", "doc"),
            imp(2, "app.modules.docs.domain.doc", "Doc"), imp(3, "app.platform", "db"),
            calls=(Call(4, DOC, passed=(("title", "'x'"), ("size", ""))), Call(5, MAKE, literals=((1, "3"),)),
