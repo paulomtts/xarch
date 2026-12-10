@@ -16,6 +16,11 @@ port is:
 
 A port with no methods is neither, and no rule applies to it. A read port X has a fake: a module-level class named
 <prefix>X in a file below the fakes' folder (by name only: one fake serves ports of the same name in two instances).
+With `fakes.only`, a read port needs a fake exactly when an entry of it names the port, `<file below the app>:<port>`;
+a fake of a port it does not name is not refused. An entry that names no read port (its file is no file of the app,
+the file defines no port of that name in a part the fakes stand in for, or the port is fire-only or has no methods) is
+a violation at that file, so the list cannot outlive the ports it names; one that names a port a method of which has no
+return annotation is not, since that method is reported already.
 
 In a test whose tier may import the fakes (see tier_imports), every call of one of the profile's mocks names its
 spec by the first of the profile's specs it gives, in their order: a keyword argument, the positional argument at a
@@ -47,6 +52,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from xarch.kernel.logic.accepted_paths import stale_fix
 from xarch.kernel.violations import Violation
 from xarch.modules.rules.application.logic.imports import dotted
 from xarch.modules.rules.application.logic.places import file_place
@@ -58,17 +64,20 @@ from xarch.profile_values.testing import Fakes, SpecEntry, StandIns
 
 RULE = "stand-ins"
 GUARD = f"({RULE})"
+ONLY = "fakes.only"
 
 
 @dataclass(frozen=True)
 class _Port:
-    """A port, where it is, and its kind: "fire-only", "read" or None (unannotated, or no methods)."""
+    """A port, where it is, and its kind: "fire-only", "read" or None (unannotated, or no methods); path is its file
+    below the app."""
     file: str
     module: tuple[str, ...]
     line: int
     name: str
     kind: str | None
     methods: tuple[str, ...] = ()
+    path: str = ""
 
 
 def violations(app: Iterable[SourceFile], tests: Iterable[SourceFile], profile: Profile, root: str,
@@ -80,6 +89,7 @@ def violations(app: Iterable[SourceFile], tests: Iterable[SourceFile], profile: 
     ports, found = _ports(app, profile)
     if tests_root is not None:
         found += _missing_fakes(ports.values(), tests, profile, tests_root)
+    found += _unlisted(app, ports.values(), profile, root)
     found += _mocks(tests, ports, profile, root)
     return found
 
@@ -134,7 +144,7 @@ def _classified(file: SourceFile, cls: Class, profile: Profile) -> tuple[_Port, 
     if not bare and methods:
         kind = "fire-only" if all(language.gives_nothing(m.returns) for m in methods) else "read"
     module = dotted(file.path, profile.language.marks)[0]
-    return _Port(file.name, module, cls.line, cls.name, kind, tuple(m.name for m in methods)), problems
+    return _Port(file.name, module, cls.line, cls.name, kind, tuple(m.name for m in methods), "/".join(file.path)), problems
 
 
 def _missing_fakes(ports: Iterable[_Port], tests: list[SourceFile], profile: Profile,
@@ -145,7 +155,48 @@ def _missing_fakes(ports: Iterable[_Port], tests: list[SourceFile], profile: Pro
     shown = "/".join((tests_root, *folder)) + "/"
     return [Violation(p.file, p.line, f"{p.name} is a read port with no fake {GUARD}", RULE,
                       f"write {profile.fakes.prefix}{p.name} under {shown}")
-            for p in ports if p.kind == "read" and not fakes.intersection(_fake_names(profile.fakes, p.name))]
+            for p in ports if p.kind == "read" and _faked(p, profile.fakes)
+            and not fakes.intersection(_fake_names(profile.fakes, p.name))]
+
+
+def _faked(port: _Port, fakes: Fakes) -> bool:
+    """Whether the port, read, needs a fake: every one does, unless `fakes.only` is written and does not name it."""
+    return fakes.only is None or _entry(port) in fakes.only
+
+
+def _entry(port: _Port) -> str:
+    """The port as an entry of `fakes.only` names it: `<file below the app>:<port>`."""
+    return f"{port.path}:{port.name}"
+
+
+def _unlisted(app: Iterable[SourceFile], ports: Iterable[_Port], profile: Profile, root: str) -> list[Violation]:
+    """Each entry of `fakes.only` that names no read port, as a violation at the file it names (below root when it is
+    no file of the app), in the order written."""
+    assert profile.fakes is not None
+    if profile.fakes.only is None:
+        return []
+    named = {_entry(port): port for port in ports}
+    files = {"/".join(file.path): file.name for file in app}
+    found: list[Violation] = []
+    for entry in profile.fakes.only:
+        path, _, name = entry.rpartition(":")
+        port = named.get(entry)
+        if port is not None and (port.kind == "read" or port.kind is None and port.methods):
+            continue
+        if port is not None:
+            kind = "fire-only" if port.kind else "a port with no methods"
+            found.append(Violation(port.file, port.line, f"{ONLY} lists {name}, {kind}, not a read port {GUARD}",
+                                   RULE, f"drop {entry} from {ONLY}: only a read port needs a fake"))
+        elif path in files:
+            found.append(Violation(files[path], 0, f"{ONLY} lists {entry}, but {path} defines no port {name} in a part "
+                                                   f"the fakes stand in for {GUARD}", RULE,
+                                   f"drop {entry} from {ONLY}, or name the port as it is now"))
+        else:
+            fix = stale_fix(path, root, lambda steps: "/".join(steps) in files,
+                            f"drop {entry} from {ONLY}, or name the file as it is now")
+            found.append(Violation(f"{root}/{path}", 0, f"{ONLY} lists {entry}, but {path} is no file of the app "
+                                                        f"{GUARD}", RULE, fix))
+    return found
 
 
 def _mocks(tests: list[SourceFile], ports: dict[tuple[tuple[str, ...], str], _Port], profile: Profile,

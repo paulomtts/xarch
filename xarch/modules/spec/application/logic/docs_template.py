@@ -720,10 +720,14 @@ def _stand_ins_line(architecture: Architecture, mock: str, spec: SpecEntry, buil
     interface = architecture.language.interface_name
     nothing = " or ".join(f"`{annotation}`" for annotation in architecture.language.checked.nothing)
     named = " or ".join(f"`{start}<Port>`" for start in fakes.prefixes or (fakes.prefix,))
+    folder = f"`{'/'.join((DEFAULT_TESTS, *fakes.folder))}/`"
+    faked = f"every read port `<Port>` has a fake {named} in {folder}"
+    if fakes.only is not None:
+        listed = _and([f"`{entry}`" for entry in fakes.only]) if fakes.only else ""
+        faked = (f"the read ports `fakes.only` names ({listed}) have a fake {named} in {folder}, and no other read port "
+                 "needs one" if listed else "no read port needs a fake (`fakes.only` names none)")
     return (f"`stand-ins`: every `{interface}` in {parts} is fire-only (every method returns "
-            f"{nothing}) or read (any method returns a value), each method annotated; every "
-            f"read port `<Port>` has a fake {named} in `{'/'.join((DEFAULT_TESTS, *fakes.folder))}/`{mocks} "
-            "(section 6).")
+            f"{nothing}) or read (any method returns a value), each method annotated; {faked}{mocks} (section 6).")
 
 
 _RENDERERS: dict[str, Callable[[Architecture, str, Texts, Texts, bool, FileTypes], str]] = {

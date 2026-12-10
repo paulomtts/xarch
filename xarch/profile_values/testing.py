@@ -153,9 +153,11 @@ class Fakes:
     how a fake's name starts (the fake of port X is <prefix>X; empty when the file does not say), and the tiers whose
     tests may import them besides those that test a part they stand in for (`fakes.tiers`; empty: none); prefixes,
     when `fakes.prefix` lists several, each of them in the order written, prefix being the first, the one a fix
-    writes (empty: prefix alone)."""
+    writes (empty: prefix alone); and only, the read ports that alone need a fake (`fakes.only`), each
+    `<file below the app>:<port>` in the order written (None: every read port needs one)."""
     folder: tuple[str, ...]
     stand_in_for: tuple[str, ...]
     prefix: str = ""
     tiers: tuple[str, ...] = ()
     prefixes: tuple[str, ...] = ()
+    only: tuple[str, ...] | None = None

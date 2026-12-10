@@ -5,6 +5,28 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-09
+
+### Added
+
+- `fakes.only: [<file below the app>:<port>, ...]` names the read ports that alone need a fake, such as the edges a
+  project fakes (a clock, a process, git), so the tests of its other ports run the real code. Left out, every read
+  port needs a fake, as before. With it, `stand-ins` reports a read port with no fake only when an entry names it; a
+  fake of a port it does not name is not refused, and a mock of a read port is still a violation, named or not. An
+  entry whose file is no file of the app, whose file defines no port of that name in a part `fakes.for` names, or
+  whose port is fire-only or has no methods is a `stand-ins` violation at that file (an entry that writes the app
+  folder's name first is told to write its path below the app), so the list cannot rot. `xarch profile check` refuses
+  a value that is no list, an entry not written `<file below the app>:<port>` and one listed twice; `xarch profile
+  explain fakes.only` says it; the generated docs' stand-ins line names the ports it lists; and a custom profile that
+  writes it where the profile it is compared with does not, or drops an entry of the other's, is listed as looser
+  (`fakes.only`) in the enforcement section of `xarch check`.
+
+### Changed
+
+- `xarch profile explain` with no key names the key of `structure` in its line (`what the layout accepts one by one:
+  accepted`), as it does those of `cycles`, and leaves `structure.accepted` to `xarch profile explain structure`, so
+  the whole format, `fakes.only` with it, still fits one screen of 100 lines.
+
 ## [0.4.0] - 2026-11-26
 
 ### Breaking changes
@@ -945,6 +967,7 @@ The first release.
 - Languages other than Python.
 - A stable check vocabulary: the words a profile's checks are written in may change.
 
+[0.4.1]: https://github.com/paulomtts/xarch/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/paulomtts/xarch/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/paulomtts/xarch/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/paulomtts/xarch/compare/v0.1.1...v0.2.0
