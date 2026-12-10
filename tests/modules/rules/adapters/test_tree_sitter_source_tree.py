@@ -76,8 +76,8 @@ def test_without_its_extra_the_reader_says_how_to_install_it(tmp_path):
         without_extra().parsed("", frozenset(), private="", special="", language="typescript")
     assert str(caught.value) == (
         "the profile's language, typescript, needs its reader, which is not installed: install xarch with the extra, "
-        "`uv tool install 'xarch[typescript] @ git+https://github.com/paulomtts/xarch'` or "
-        "`pip install 'xarch[typescript] @ git+https://github.com/paulomtts/xarch'`")
+        "`uv tool install 'xarch[typescript]'` or "
+        "`pip install 'xarch[typescript]'`")
 
 
 def test_without_its_extra_a_read_of_files_is_refused_too(tmp_path):

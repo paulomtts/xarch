@@ -89,6 +89,8 @@ Every other change in this release acts only on TypeScript or on keys a profile 
 
 ### Changed
 
+- The README installs xarch from PyPI (`uv tool install xarch`, `uv tool install 'xarch[typescript]'`), where it
+  said xarch was not on PyPI and installed it from the repository.
 - `file_types.yaml` no longer lists `.ts`: TypeScript's own data file names it, so the docs of a Python app still fence
   a quoted `.ts` file as `typescript`.
 

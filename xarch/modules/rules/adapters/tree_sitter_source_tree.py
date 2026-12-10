@@ -339,8 +339,8 @@ from xarch.profile_values.language import InterfaceMark, RecordMark
 from xarch.profile_values.testing import Place, TableForm, TestForm
 
 MISSING = ("needs its reader, which is not installed: install xarch with the extra, "
-           "`uv tool install 'xarch[typescript] @ git+https://github.com/paulomtts/xarch'` or "
-           "`pip install 'xarch[typescript] @ git+https://github.com/paulomtts/xarch'`")
+           "`uv tool install 'xarch[typescript]'` or "
+           "`pip install 'xarch[typescript]'`")
 """Why a TypeScript profile is refused when the extra that brings tree-sitter is not installed."""
 TSX = ".tsx"
 """The ending of a file parsed with the grammar of TSX."""

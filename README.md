@@ -6,13 +6,13 @@ may also bring its own file. xarch knows no part by name: every name comes from 
 
 ## Install
 
-xarch needs Python 3.13 or later. It is not on PyPI yet: install it from its repository.
+xarch needs Python 3.13 or later. It is on PyPI as `xarch`.
 
 ```
-uv tool install git+https://github.com/paulomtts/xarch               # the `xarch` command, on your PATH
-uv tool install 'xarch[typescript] @ git+https://github.com/paulomtts/xarch'   # with the TypeScript reader
-uvx --from git+https://github.com/paulomtts/xarch xarch --version    # or run it once, without installing it
-uv add --dev git+https://github.com/paulomtts/xarch                  # in a project: one of its dev dependencies
+uv tool install xarch                    # the `xarch` command, on your PATH
+uv tool install 'xarch[typescript]'      # with the TypeScript reader
+uvx xarch --version                      # or run it once, without installing it
+uv add --dev xarch                       # in a project: one of its dev dependencies
 ```
 
 The guard test `init` writes runs `python -m xarch` with the interpreter that runs the project's tests, so xarch must

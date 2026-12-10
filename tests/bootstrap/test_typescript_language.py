@@ -130,8 +130,8 @@ def test_without_the_extra_a_check_is_refused_in_one_line_saying_how_to_install_
     result = checked(tmp_path, monkeypatch, {**wiring.READERS, "typescript": without_extra})
     assert (result.exit_code, result.output) == (2, (
         "error: the profile's language, typescript, needs its reader, which is not installed: install xarch with the "
-        "extra, `uv tool install 'xarch[typescript] @ git+https://github.com/paulomtts/xarch'` or "
-        "`pip install 'xarch[typescript] @ git+https://github.com/paulomtts/xarch'`\n"))
+        "extra, `uv tool install 'xarch[typescript]'` or "
+        "`pip install 'xarch[typescript]'`\n"))
 
 
 def test_node_test_is_read_under_typescript_and_refused_under_python(tmp_path):
